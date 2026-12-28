@@ -4,6 +4,40 @@
 
 [Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.1.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
 
+## 在线一行运行
+
+以下命令使用固定标签 [online-v1](https://github.com/GuolongCyber/ip-quality-safe/tree/online-v1)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。
+
+### Windows · PowerShell
+
+```powershell
+& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/online-v1/ip-safe.ps1))) --direct --full
+```
+
+在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full` 可以进入中文菜单。
+
+### Mac · 终端（zsh 或 Bash）
+
+```bash
+bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/online-v1/ip-safe.sh) --direct --full
+```
+
+Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚本。如需先验证哈希，请使用下方的下载校验步骤。
+
+### 更换参数
+
+两端都可以替换命令末尾的 `--direct --full`。
+
+| 目的 | 换成 |
+| --- | --- |
+| 只看彩色样例，不发起 IP 检测 | `--demo` |
+| 只做离线自检 | `--self-test` |
+| 预览检测清单 | `--preview --full` |
+| 经本机代理检测，不回退直连 | `-x socks5h://127.0.0.1:7890 --full` |
+| 检测北美组，另存本地报告 | `--direct --full -R us -o report.html` |
+
+在线命令仍需联网获取程序。代理端口请按实际情况替换。Windows 入口收到 `-x` 时，后续程序下载也走指定代理。仅从菜单中选择代理时，程序已完成下载。
+
 ## Windows
 
 下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 通过指定代理检测，回车退出。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
@@ -31,11 +65,7 @@ chmod 755 ip-safe.sh &&
 ./ip-safe.sh --self-test
 ```
 
-Linux 如无 `shasum`，可用 `sha256sum -c -`。若已确认[固定版本源码](https://github.com/GuolongCyber/ip-quality-safe/blob/v1.1.0/ip-safe.sh)，可通过 Raw 链接运行。此方式会直接执行下载内容，不做本地哈希校验。
-
-```bash
-bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.1.0/ip-safe.sh) --direct --full
-```
+Linux 如无 `shasum`，可用 `sha256sum -c -`。
 
 ## 使用示例
 
