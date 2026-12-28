@@ -14,10 +14,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 def transport_runtime():
@@ -237,9 +238,9 @@ FLAGS = {"is_proxy": "代理", "is_tor": "Tor", "is_vpn": "VPN", "is_datacenter"
          "is_abuse": "滥用", "is_bot": "机器人", "is_mobile": "移动网络", "is_residential": "住宅"}
 HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
 
-  ./ip-safe.sh --demo                         离线演示彩色报告
+  ./ip-safe.sh --demo --open                  在本机打开深色演示报告
   ./ip-safe.sh --demo -o preview.svg          保存本地演示图
-  ./ip-safe.sh --direct --full                七库对照、风险评分、服务及地区检测
+  ./ip-safe.sh --direct --full --open         七库对照、服务检测并打开深色报告
   ./ip-safe.sh -x socks5h://127.0.0.1:7890 --full
   ./ip-safe.sh --direct                       只查 IPQuery
   ./ip-safe.sh --full --preview               离线列出请求目标
@@ -255,7 +256,7 @@ HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
   --sites ai,media,web         选择分组或站点。none 关闭全局组
   --sites chatgpt,netflix      选择单项。未开 --full 时只发 HEAD
   -R, --region REGION          auto、none、us、jp、gb、tw、hk、sg、kr、au、eu、cn
-  --color auto|always|never    默认按终端自动着色，兼容 NO_COLOR
+  --open                       本机打开深色 HTML 报告，默认写入系统临时目录\n  --color auto|always|never    默认按终端自动着色，兼容 NO_COLOR
   -f, --full-ip                在本机报告中显示完整 IP
   -j, --json                   以 JSON 输出
   -o, --output FILE            新建 .svg、.html、.json 或 .txt，仅本地保存
@@ -318,6 +319,7 @@ def options(args):
     family.add_argument("-6", dest="family", action="store_const", const=6)
     family.add_argument("--dual", action="store_true")
     p.add_argument("--full", action="store_true")
+    p.add_argument("--open", action="store_true", dest="open_report")
     p.add_argument("--provider", choices=(*SOURCES, "both", "all"))
     p.add_argument("--sites")
     p.add_argument("-R", "--region", type=str.lower, choices=("auto", "none", *REGIONS))
@@ -360,6 +362,9 @@ def options(args):
             raise UserError("未知站点。用 --help 查看可用代号。")
         selected.extend(GROUPS.get(item, (item,)))
     opt.sites = list(dict.fromkeys(selected))
+    if opt.open_report and (opt.json or opt.preview or
+                            (opt.output is not None and not opt.output.lower().endswith(".html"))):
+        raise UserError("--open 仅支持 HTML 报告，不能与 -j 或 --preview 同用。")
     if opt.output is not None:
         ext = os.path.splitext(opt.output)[1].lower()
         if opt.preview or ext not in (".txt", ".json", ".svg", ".html"):
@@ -1182,11 +1187,14 @@ def layout(report, columns=7):
             if group == "ai" and policies:
                 note("地区政策来自 IPForAI，仅作参考。")
         note("可达仅表示站点响应。地区来自该站点或其边缘节点，路径为本机请求方式。")
+        problems = {}
         for site in sites:
             if "error" in site:
-                note(site["name"] + "   " + site["error"], "amber")
+                problems.setdefault(site["error"], []).append(site["name"])
             elif not report["full"] and site["http"] >= 400:
-                note(site["name"] + "   " + site["status"], "amber")
+                problems.setdefault(site["status"], []).append(site["name"])
+        for why, affected in problems.items():
+            note(why + "   " + "、".join(affected), "amber")
     if report.get("stopped"):
         note("代理模式已停止，未改用直连。", "red")
     elif not report["complete"]:
@@ -1232,7 +1240,7 @@ def header_label(report):
 
 def render(report, color=False, cols=94):
     cols = min(104, max(24, cols))
-    name_w = 10
+    name_w = 9 if cols == 79 else 10
     ncols = max(1, min(7, (cols - name_w) // 10))
     track = cols - 24
     lines = []
@@ -1312,7 +1320,16 @@ def render(report, color=False, cols=94):
             lines.extend(paint("  " + line, args[1]) for line in wrap(args[0], cols - 2))
         elif kind == "gap" and lines[-1]:
             lines.append("")
-    return "\n".join(line.rstrip() for line in lines).strip("\n")
+    if not color:
+        return "\n".join(line.rstrip() for line in lines).strip("\n")
+    # Keep the dashboard dark on a light terminal without changing its profile.
+    base = "\033[48;5;234m" if simple else "\033[48;2;14;24;41m"
+    reset = "\033[0m"
+    styled = []
+    for line in lines:
+        used = width(re.sub(r"\x1b\[[0-9;]*m", "", line))
+        styled.append(base + line.replace(reset, reset + base) + " " * max(0, cols - used) + reset)
+    return "\n".join(styled)
 
 
 def svg_report(report):
@@ -1486,6 +1503,46 @@ def save(path, text):
         raise UserError("无法写入完整报告。请检查输出目录、权限和可用空间。")
 
 
+def launch_report(path):
+    # Only open HTML just written by save(). Never hand a network URL to the OS.
+    absolute = os.path.abspath(path)
+    if not absolute.lower().endswith(".html") or not os.path.isfile(absolute) or os.path.islink(absolute):
+        raise UserError("只能打开新建的本地 HTML 文件。")
+    try:
+        if os.name == "nt":
+            os.startfile(absolute)
+        else:
+            opener = "/usr/bin/open" if sys.platform == "darwin" else "/usr/bin/xdg-open"
+            subprocess.run([opener, absolute], check=True, timeout=12, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        print("无法自动打开，请手动打开本地报告 " + ascii(absolute), file=sys.stderr)
+        return False
+    return True
+
+
+def write_report(opt, report, text):
+    path = opt.output
+    if opt.open_report and not path:
+        try:
+            directory = tempfile.mkdtemp(prefix="ip-safe-report-")
+        except OSError:
+            raise UserError("无法创建本地报告目录，请用 -o 选择新的 .html 文件。")
+        path = os.path.join(directory, "report.html")
+    if not path:
+        return True
+    ext = os.path.splitext(path)[1].lower()
+    formats = {".svg": svg_report, ".html": html_report, ".txt": lambda data: render(data) + "\n"}
+    save(path, formats[ext](report) if ext in formats else text)
+    if not opt.open_report:
+        return True
+    if not launch_report(path):
+        return False
+    if not opt.output:
+        print("已打开本机深色报告，文件保存在系统临时目录。", file=sys.stderr)
+    return True
+
+
 def self_test():
     check_curl()
     proxy = proxy_url("socks5://127.0.0.1:7890")
@@ -1549,11 +1606,8 @@ def interactive():
             return main(["--self-test"])
         else:
             raise UserError("未选择有效项目。")
-        if input("  同时保存本地 HTML 报告？[y/N]  ").strip().lower() in ("y", "yes"):
-            prefix = "example" if choice == "1" else "report"
-            name = prefix + "-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".html"
-            args.extend(["-o", name])
-            print("  输出到当前目录下的 " + name)
+        if input("  在浏览器打开本地深色报告？[Y/n]  ").strip().lower() not in ("n", "no"):
+            args.append("--open")
         return main(args)
     except EOFError:
         return 0
@@ -1587,18 +1641,15 @@ def main(args=None):
             if opt.show_progress:
                 print(file=sys.stderr)
     color = opt.color == "always" or (opt.color == "auto" and sys.stdout.isatty()
-                                     and "NO_COLOR" not in os.environ and os.getenv("TERM") != "dumb")
+                                     and not os.getenv("NO_COLOR") and os.getenv("TERM") != "dumb")
     if color and sys.stdout.isatty():
         color = enable_console_color()
     columns = shutil.get_terminal_size((95, 24)).columns - 1 if sys.stdout.isatty() else 94
     text = (json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
             if opt.json else render(report, color, columns)) + "\n"
-    if opt.output:
-        ext = os.path.splitext(opt.output)[1].lower()
-        outputs = {".svg": svg_report, ".html": html_report, ".txt": lambda data: render(data) + "\n"}
-        save(opt.output, outputs[ext](report) if ext in outputs else text)
+    opened = write_report(opt, report, text)
     sys.stdout.write(text)
-    return 0 if report["complete"] else 1
+    return 0 if report["complete"] and opened else 1
 
 
 if __name__ == "__main__":

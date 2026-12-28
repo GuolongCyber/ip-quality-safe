@@ -25,3 +25,6 @@ Foundation's Windows embeddable distribution, Python 3.14.11. The runtime
 retains its own licenses in runtime/LICENSE.txt. Official distribution:
 https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip
 SHA-256 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964
+
+Version 1.2.0 adds a local HTML viewer, dark terminal output, grouped
+diagnostics and a PowerShell bootstrap with pinned payload checks.

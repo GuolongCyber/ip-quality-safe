@@ -8,10 +8,10 @@
     if ($env:OS -ne 'Windows_NT') { throw 'On macOS or Linux, use ip-safe.sh.' }
     $curl = Join-Path ([Environment]::SystemDirectory) 'curl.exe'
     if (-not (Test-Path -LiteralPath $curl -PathType Leaf)) { throw 'System curl.exe 8.7 or later is required.' }
-    $raw = 'https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/d337927f00dd99c2d377a22f773d35a43b723499/ip-safe.py'
-    $scriptHash = 'ed9a72e0e65ff6dfc10d83308c67ee6f25d7030592e21cc1dd506c6c3e2c6e51'
-    $bundle = 'https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe-windows-x64.zip'
-    $bundleHash = 'cdc1d94f8600199ed447e0cc2d8d3c78a18d366822e745d20c3d8d32f7672a1e'
+    $raw = 'https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.2.0/ip-safe.py'
+    $scriptHash = '9b2bb7d8e68626da5ea31eb5cd747ce4bf5962e737e550ae98c693c4877853e8'
+    $bundle = 'https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.2.0/ip-safe-windows-x64.zip'
+    $bundleHash = 'fa9199fe8448deb9096ed31334c9d565ee8663d4e0f52ba059e8992279051bee'
     $forcePortable = $cli -ccontains '--portable'
     $cli = @($cli | Where-Object { $_ -cne '--portable' })
     if ($cli.Count -eq 0) { $cli = @('--menu') }

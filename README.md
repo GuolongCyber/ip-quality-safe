@@ -2,55 +2,61 @@
 
 **出口 IP、风险评分与服务地区检测。** 支持 Windows、macOS 和 Linux。终端彩色显示，本地导出 SVG、HTML、JSON 或纯文本。默认离线，无图床上传、自动安装或邮件探测。
 
-[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.1.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.2.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.2.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
 
 ## 在线一行运行
 
-以下命令使用固定标签 [online-v1](https://github.com/GuolongCyber/ip-quality-safe/tree/online-v1)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。
+以下命令使用固定标签 [v1.2.0](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.2.0)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开深色 HTML 报告，终端也保留彩色结果。
 
 ### Windows · PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/online-v1/ip-safe.ps1))) --direct --full
+& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.2.0/ip-safe.ps1))) --direct --full --open --color always
 ```
 
-在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full` 可以进入中文菜单。
+在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full --open --color always` 可以进入中文菜单。
 
 ### Mac · 终端（zsh 或 Bash）
 
 ```bash
-bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/online-v1/ip-safe.sh) --direct --full
+bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.2.0/ip-safe.sh) --direct --full --open --color always
 ```
 
 Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚本。如需先验证哈希，请使用下方的下载校验步骤。
 
 ### 更换参数
 
-两端都可以替换命令末尾的 `--direct --full`。
+两端都可以替换命令末尾的 `--direct --full --open --color always`。
 
 | 目的 | 换成 |
 | --- | --- |
-| 只看彩色样例，不发起 IP 检测 | `--demo` |
+| 只看彩色样例，不发起 IP 检测 | `--demo --open --color always` |
 | 只做离线自检 | `--self-test` |
 | 预览检测清单 | `--preview --full` |
-| 经本机代理检测，不回退直连 | `-x socks5h://127.0.0.1:7890 --full` |
+| 经本机代理检测，不回退直连 | `-x socks5h://127.0.0.1:7890 --full --open --color always` |
 | 检测北美组，另存本地报告 | `--direct --full -R us -o report.html` |
 
 在线命令仍需联网获取程序。代理端口请按实际情况替换。Windows 入口收到 `-x` 时，后续程序下载也走指定代理。仅从菜单中选择代理时，程序已完成下载。
 
+### 终端与深色报告
+
+\`--open\` 使用系统默认应用打开本机 HTML，页面内嵌与示例相同的矢量图，无外部资源。即使有站点超时，也会显示已完成的项目。默认保存在系统临时目录，文件可在关闭页面后手动删除。想保留副本请加 \`-o report.html\`。不希望打开浏览器时去掉 \`--open\`。
+
+\`--color always\` 强制为终端报告加深色底，不修改终端配置。普通文本输出、管道或禁用 ANSI 颜色的终端可能无法显示相同样式。演示是合成的北美示例，实际地区和服务状态取决于当前出口。\`curl 28\` 表示请求超时。
+
 ## Windows
 
-下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 通过指定代理检测，回车退出。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
+下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.2.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 通过指定代理检测，回车退出。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
 
 在解压后的程序目录中，也可以使用 PowerShell 或 CMD。
 
 ```powershell
-.\ip-safe.cmd --demo
-.\ip-safe.cmd --direct --full -o report.html
+.\ip-safe.cmd --demo --open
+.\ip-safe.cmd --direct --full --open -o report.html
 .\ip-safe.cmd -x socks5h://127.0.0.1:7890 --full
 ```
 
-已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
+已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.2.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
 
 ## macOS 与 Linux
 
@@ -58,9 +64,9 @@ Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚�
 
 ```bash
 curl -q -fsSL --proto '=https' --proto-redir '=https' --no-clobber \
-  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.1.0/ip-safe.sh \
+  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.2.0/ip-safe.sh \
   -o ip-safe.sh &&
-printf '%s  ip-safe.sh\n' '1a4743bb6dfb4bf81a15185bd68d48d0de03628dd4b7d7ecfd5510bfe2bbc195' | shasum -a 256 -c - &&
+printf '%s  ip-safe.sh\n' '42b8f898b113675214485e4c07f6760b2e5bf65daafbabced1834273096f703c' | shasum -a 256 -c - &&
 chmod 755 ip-safe.sh &&
 ./ip-safe.sh --self-test
 ```
