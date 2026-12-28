@@ -1,0 +1,17 @@
+IP Quality Safe
+Copyright (c) 2026 GuolongCyber
+SPDX-License-Identifier: AGPL-3.0-only
+
+Based on the command-line design and IP quality checks of Stance-git/ip-quality.
+Upstream copyright (c) 2026 Stance-git
+Upstream license AGPL-3.0-only
+https://github.com/Stance-git/ip-quality/tree/08b399792c26d1a8a70ed32c04b1810fff326e04
+
+Changes made on 2026-12-28
+Reimplemented the tool as a small Bash launcher and a Python standard-library
+program. Added explicit routing, limited HTTPS destinations, local redaction,
+offline previews, connection verification, bounded responses and tests.
+Removed image hosting, package installation, mail and blacklist checks,
+geographic unlock heuristics, arbitrary IP lookups and direct retry paths.
+
+The full source is in ip-safe.sh. See LICENSE for the AGPL-3.0-only terms.
