@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from support import SCRIPT, load_app
+from support import launcher, load_app
 
 app = load_app()
 PROXY = "socks5h://127.0.0.1:19090"
@@ -20,8 +20,8 @@ SAMPLE = {"ip": "1.1.1.1", "isp": {"asn": "AS13335", "org": "example"},
 
 
 def run_cli(*args):
-    return subprocess.run(["/bin/bash", str(SCRIPT), *args], capture_output=True,
-                          text=True, timeout=15, check=False)
+    return subprocess.run([*launcher(), *args], capture_output=True,
+                          text=True, encoding="utf-8", timeout=15, check=False)
 
 
 class Interface(unittest.TestCase):
@@ -135,13 +135,17 @@ class Privacy(unittest.TestCase):
     def test_exclusive_output_and_permissions(self):
         with tempfile.TemporaryDirectory() as d:
             ordinary, symlink = Path(d) / "new.json", Path(d) / "link.json"
-            symlink.symlink_to(ordinary)
-            with self.assertRaises(app.UserError):
-                app.save(symlink, "bad")
+            paths = [ordinary]
+            if os.name != "nt":
+                symlink.symlink_to(ordinary)
+                with self.assertRaises(app.UserError):
+                    app.save(symlink, "bad")
+                paths.append(symlink)
             self.assertFalse(ordinary.exists())
             app.save(ordinary, "original")
-            self.assertEqual(stat.S_IMODE(ordinary.stat().st_mode), 0o600)
-            for path in [ordinary, symlink]:
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(ordinary.stat().st_mode), 0o600)
+            for path in paths:
                 with self.assertRaises(app.UserError):
                     app.save(path, "bad")
             self.assertEqual(ordinary.read_text(), "original")
@@ -166,7 +170,7 @@ class Transport(unittest.TestCase):
             for head, targets in [(True, app.SITES), (False, app.SOURCES)]:
                 for _, url in targets.values():
                     args = app.curl_args(url, head, 6, route)
-                    self.assertEqual(args[:2], ["/usr/bin/curl", "-q"])
+                    self.assertEqual(args[:2], [app.CURL, "-q"])
                     self.assertEqual(args[args.index("--url") + 1], url)
                     self.assertEqual(args[args.index("--proto") + 1], "=https")
                     self.assertEqual(args[args.index("--noproxy") + 1], "" if route else "*")

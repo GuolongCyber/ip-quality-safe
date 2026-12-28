@@ -1,13 +1,22 @@
-"""Load only the Python section of the checked-out, single-file program."""
+"""Load only source files in this checkout. No network lookups."""
+import importlib.util
+import os
 from pathlib import Path
-import types
+import sys
 
-SCRIPT = Path(__file__).resolve().parents[1] / "ip-safe.sh"
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "ip-safe.sh"
+PYTHON = ROOT / "ip-safe.py"
+
+
+def launcher():
+    if os.name == "nt":
+        return [sys.executable, "-I", "-S", "-B", "-X", "utf8", str(PYTHON)]
+    return ["/bin/bash", str(SCRIPT)]
 
 
 def load_app():
-    app = types.ModuleType("ip_safe")
-    text = SCRIPT.read_text(encoding="utf-8")
-    code = text.split("<<'IPSAFE_PY'\n", 1)[1].split("\nIPSAFE_PY\n", 1)[0]
-    exec(compile(code, SCRIPT.name, "exec"), app.__dict__)
+    spec = importlib.util.spec_from_file_location("ip_safe", PYTHON)
+    app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(app)
     return app

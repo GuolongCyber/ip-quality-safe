@@ -15,3 +15,13 @@ Removed image hosting, package installation, mail and blacklist checks,
 geographic unlock heuristics, arbitrary IP lookups and direct retry paths.
 
 The full source is in ip-safe.sh. See LICENSE for the AGPL-3.0-only terms.
+
+Version 1.1.0 adds Windows support, local SVG and HTML rendering, a color
+terminal dashboard and opt-in multi-provider and regional diagnostics.
+ip-safe.py is the source. tools/build.py embeds it in the Bash launcher.
+
+The Windows x64 archive includes the unmodified files from the Python Software
+Foundation's Windows embeddable distribution, Python 3.14.11. The runtime
+retains its own licenses in runtime/LICENSE.txt. Official distribution:
+https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip
+SHA-256 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964

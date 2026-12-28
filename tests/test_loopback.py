@@ -14,7 +14,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from support import SCRIPT, load_app
+from support import launcher, load_app
 
 
 def receive(sock, size):
@@ -89,7 +89,12 @@ class CurlLoopback(unittest.TestCase):
         conf.write_text("[req]\nprompt=no\ndistinguished_name=subject\nx509_extensions=ext\n"
                         "[subject]\nCN=check.invalid\n[ext]\nbasicConstraints=critical,CA:TRUE\n"
                         "subjectAltName=DNS:check.invalid,DNS:site.invalid,IP:127.0.0.1\n")
-        subprocess.run(["/usr/bin/openssl", "req", "-new", "-x509", "-nodes", "-days", "1",
+        openssl = Path("/usr/bin/openssl")
+        if os.name == "nt":
+            openssl = Path(os.environ["ProgramFiles"]) / "Git" / "usr" / "bin" / "openssl.exe"
+        if not openssl.is_file():
+            raise unittest.SkipTest("The optional local TLS tests require OpenSSL")
+        subprocess.run([str(openssl), "req", "-new", "-x509", "-nodes", "-days", "1",
                         "-newkey", "rsa:2048", "-keyout", str(key), "-out", str(cls.cert),
                         "-config", str(conf), "-sha256"], check=True, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=20)
@@ -138,6 +143,19 @@ class CurlLoopback(unittest.TestCase):
         output = json.dumps(report) + self.app.render(report)
         for marker in ("discard", "1.1.1.1", "127.0.0.1"):
             self.assertNotIn(marker, output)
+
+    def test_full_get_checks_headers_without_replaying_ip(self):
+        self.app.EDGES = {}
+        self.app.PAGES = {}
+        report = self.run_report("--full", "--provider", "ipquery", "--sites", "chatgpt")
+        self.assertTrue(report["complete"], report)
+        self.assertEqual(self.server.events[-1], "GET / HTTP/1.1")
+        self.assertEqual(len(self.server.events), 4)
+        site = report["results"][0]["sites"][0]
+        self.assertEqual(site["result"], "可达")
+        self.assertIsNone(site["country_code"])
+        self.assertNotIn("1.1.1.1", self.app.svg_report(report))
+        self.assertNotIn("discard", self.app.html_report(report))
 
     def test_socks_delegates_names(self):
         self.server.kind = "socks5h"
@@ -198,13 +216,14 @@ class CurlLoopback(unittest.TestCase):
             (Path(d) / ".curlrc").write_text("trace = " + str(secret) + "\n")
             env = dict(os.environ, HOME=d, CURL_HOME=d, NO_PROXY="*", no_proxy="*",
                        HTTPS_PROXY="http://127.0.0.1:1", SSLKEYLOGFILE=str(secret))
-            proc = subprocess.run(["/bin/bash", str(SCRIPT), "-x", "http://127.0.0.1:%d" % self.port,
+            proc = subprocess.run([*launcher(), "-x", "http://127.0.0.1:%d" % self.port,
                                    "--provider", "both", "--sites", "ai", "-o", str(output)],
                                   timeout=15, capture_output=True, env=env)
             self.assertEqual(proc.returncode, 1, proc.stderr)
             self.assertFalse(json.loads(proc.stdout)["complete"])
-            self.assertEqual(output.read_bytes(), proc.stdout)
-            self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(output.read_bytes(), proc.stdout.replace(b"\r\n", b"\n"))
+            if os.name != "nt":
+                self.assertEqual(output.stat().st_mode & 0o777, 0o600)
             self.assertFalse(secret.exists())
             self.assertEqual(self.server.events, ["CONNECT api.ipquery.io:443 HTTP/1.1"])
             self.assertNotIn(b"127.0.0.1", proc.stdout + proc.stderr)

@@ -11,3 +11,8 @@ __pycache__/
 *.json
 *.txt
 reports/
+runtime/
+*.zip
+example-*.html
+report-*.html
+dist/
