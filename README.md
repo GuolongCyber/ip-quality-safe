@@ -2,7 +2,17 @@
 
 **出口和指定 IP 查询、综合风险、六类本地名单与服务地区检测。** 支持 Windows、macOS 和 Linux。终端彩色显示，本地导出 SVG、HTML、JSON 或纯文本。默认离线，无图床上传、自动安装或邮件探测。
 
-[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.4.1) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.5.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.5.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+
+## 省州与城市
+
+打开完整版，标题下方会直接显示位置估计，例如 **加利福尼亚州 · 洛杉矶 / Los Angeles, California**。中文名称由内置对照表提供，未收录的地名保留来源原文。位置来自已有 IP 数据库，不额外请求定位服务，不读取 GPS，也不展示经纬度、邮编或街道。
+
+- **默认显示**　完整版、增强检测及在线指定 IP 查询。快速检测加 `--city` 即可显示。只返回 IP 的 ipify 无城市数据。
+- **核对来源**　同一出口、同一地址族分别统计。每个数据源只投一票，分母只含可用于本次比较的城市结果。出现多数结论时显示一致数，如 9/11。仅有一条时标明单一来源。没有多数、同名城市的州省冲突时标记待确认。点击「检测依据」可查看每个来源的判断。
+- **隐私**　分享前可加 `--no-city`，所有输出和复制图片都将移除城市、州省信息，保留国家与地区。地理结果反映查询的 IP 或代理出口，可能与本人位置不同。站点返回的国家码不会被转换成出口城市。
+- **离线样例**　`--demo-la --open` 查看洛杉矶示例，`--demo --open` 查看多伦多示例。两者使用合成数据，无法与实时查询混用。
+- **JSON**　`results[].locations` 按出口编号保存 `city`、`region`、对应中文名、来源一致数和状态。原来的顶层 `results[].region` 仍表示流媒体分区。
 
 ## 一屏总览与复制图片
 
@@ -17,16 +27,16 @@
 - **保存与兼容**　点击「保存 PNG」可下载当前图。若浏览器限制剪贴板权限，弹窗会显示可右键或长按复制的图片。桌面浏览器请直接打开本地 HTML，部分聊天应用的文件预览会禁用脚本。
 - **隐私**　图片保留当前报告的掩码设置。使用过 `-f` 时图片也含完整 IP，分享前请核对。复制只在用户点击或键盘触发时写入图片，不读取剪贴板，不上传文件。
 
-[下载交互示例](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/preview.html) · [查看完整长图](docs/preview.svg)
+[下载交互示例](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.5.0/preview.html) · [查看完整长图](docs/preview.svg)
 
 ## 在线一行运行
 
-以下命令使用固定标签 [v1.4.1](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.4.1)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开带复制按钮的深色 HTML 报告，终端也保留彩色结果。
+以下命令使用固定标签 [v1.5.0](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.5.0)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开带复制按钮的深色 HTML 报告，终端也保留彩色结果。
 
 ### Windows · PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.1/ip-safe.ps1))) --direct --full --intel --open --color always
+& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.5.0/ip-safe.ps1))) --direct --full --intel --open --color always
 ```
 
 在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full --intel --open --color always` 可以进入中文菜单。
@@ -34,7 +44,7 @@
 ### Mac · 终端（zsh 或 Bash）
 
 ```bash
-bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.1/ip-safe.sh) --direct --full --intel --open --color always
+bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.5.0/ip-safe.sh) --direct --full --intel --open --color always
 ```
 
 Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚本。如需先验证哈希，请使用下方的下载校验步骤。
@@ -45,6 +55,7 @@ Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚�
 
 | 目的 | 换成 |
 | --- | --- |
+| 查看洛杉矶样例，不发起 IP 检测 | `--demo-la --open` |
 | 只看彩色样例，不发起 IP 检测 | `--demo --open --color always` |
 | 只做程序自检 | `--self-test` |
 | 预览检测清单 | `--preview --full --intel` |
@@ -123,7 +134,7 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 
 ## Windows
 
-下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
+下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.5.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
 
 在解压后的程序目录中，也可以使用 PowerShell 或 CMD。
 
@@ -133,7 +144,7 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 .\ip-safe.cmd -x socks5h://127.0.0.1:7890 --full
 ```
 
-已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
+已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.5.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
 
 ## macOS 与 Linux
 
@@ -141,9 +152,9 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 
 ```bash
 curl -q -fsSL --proto '=https' --proto-redir '=https' --no-clobber \
-  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe.sh \
+  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.5.0/ip-safe.sh \
   -o ip-safe.sh &&
-printf '%s  ip-safe.sh\n' '4a10ae313e8a1b92c737935a7d99c2b67993301479525bae2461ffb5a64078c6' | shasum -a 256 -c - &&
+printf '%s  ip-safe.sh\n' 'eec1b2714d2bee336093178c435245e7ad2c157e8f645aef02312bcb16a148da' | shasum -a 256 -c - &&
 chmod 755 ip-safe.sh &&
 ./ip-safe.sh --self-test
 ```
@@ -165,6 +176,7 @@ Linux 如无 `shasum`，可用 `sha256sum -c -`。
 | 只使用 IPQuery，另测指定站点 | `--direct --full --provider ipquery --sites chatgpt,claude,netflix` |
 | 只获取 IPv4 地址 | `--direct -4 --provider ipify` |
 | 对照 IPQuery 和 IPPure，分别检测双栈 | `--direct --dual --provider both -o report.json` |
+| 快速查看当前出口的城市 | `--direct --city --open` |
 | 精简版，只查询 IPQuery | `--direct` |
 
 ### 报告样式
@@ -204,7 +216,7 @@ JSON 保留原有的 `country_code` 字段。能识别的代码另附 `country_n
 - 忽略 `.curlrc` 和 `NO_PROXY`，核对 [curl 的实际代理使用情况、远端地址和端口](https://curl.se/docs/manpage.html#-w)。代理传输失败会停止，不改走直连。代理运营方仍能看到目标域名。系统 VPN、透明代理及代理之后的路由由网络环境决定。
 - `-4` 和 `-6` 在直连时限制地址族。代理模式下由代理选择出口，脚本核对 IP 服务返回的地址族。`--dual` 仅支持直连。
 - 仅允许预设 HTTPS 站点，要求 TLS 1.2+，验证证书，不跟随跳转。常规 IP 响应上限 32 KiB，情报响应上限 1 MiB，页面上限 2 MiB，名单上限 8 MiB。连接超时 4 秒，单次传输超时 9 秒，名单下载超时 35 秒。直连最多 5 个并发请求，代理串行。未嵌入密钥或 Cookie。
-- 默认隐藏 IPv4 后两段和 IPv6 后六段，省略定位坐标、代理地址和原始响应。仅增强报告显示城市和省州估计。`-f` 显示完整 IP，也会影响保存的文件。分享前请检查内容。
+- 默认隐藏 IPv4 后两段和 IPv6 后六段，省略定位坐标、代理地址和原始响应。完整版、增强检测和指定 IP 查询显示城市与省州估计，可加 `--no-city` 隐藏。`-f` 显示完整 IP，也会影响保存的文件。分享前请检查内容。
 - `-o` 仅新建 `.html`、`.svg`、`.json`、`.txt`，拒绝覆盖。HTML 内嵌 SVG 和检测依据。内容安全策略只允许哈希匹配的内置脚本处理视图、复制和保存，禁用网络连接和外部资源。Unix 报告权限为 `0600`，Windows 在支持访问控制的本地卷上为当前用户和系统设置文件权限。兼容旧参数 `-I`、`--no-img`、`-S`、`-n`。
 - `--color auto|always|never` 控制终端颜色。默认识别终端和 `NO_COLOR`，按宽度自动分组。`-j` 输出 JSON。
 

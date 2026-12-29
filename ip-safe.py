@@ -23,7 +23,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "1.4.1"
+VERSION = "1.5.0"
 
 
 def transport_runtime():
@@ -242,7 +242,9 @@ FLAGS = {"is_proxy": "代理", "is_tor": "Tor", "is_vpn": "VPN", "is_datacenter"
          "is_abuse": "滥用", "is_bot": "机器人", "is_mobile": "移动网络", "is_residential": "住宅"}
 HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
 
-  ./ip-safe.sh --demo --open                  在本机打开深色演示报告
+  ./ip-safe.sh --demo --open                  在本机打开多伦多演示报告
+  ./ip-safe.sh --demo-la --open               查看洛杉矶合成样例
+  ./ip-safe.sh --direct --city --open         只查询 IPQuery 并显示城市
   ./ip-safe.sh --demo -o preview.svg          保存本地演示图
   ./ip-safe.sh --direct --full --open         七库对照、服务检测并打开深色报告
   ./ip-safe.sh -x socks5h://127.0.0.1:7890 --full
@@ -254,8 +256,9 @@ HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
   ./ip-safe.sh --self-test                    离线自检
 
 联网时必须选择 --direct 或 -x。忽略环境代理和 .curlrc，代理失败不会改走直连。
-服务方能看到连接出口。报告默认掩码，仅增强报告显示城市估计，不展示坐标、代理地址或原始响应。
+服务方可看到出口。省州和城市为 IP 估计值，地址默认掩码，不展示坐标或代理地址。
 
+  --city / --no-city           显示或隐藏省州与城市。完整版、增强版和指定地址默认显示
   --intel                      对照风险信号、地区、ASN 和六类本地名单
   --share-ip                   允许把检测到的单一出口 IP 提交到固定情报接口
   --ip IP                      使用指定公网 IP，联网时会提交地址，不探测目标
@@ -432,6 +435,10 @@ def options(args):
     mode.add_argument("--direct", action="store_true")
     mode.add_argument("-x", "--proxy", action="append")
     mode.add_argument("--demo", action="store_true")
+    mode.add_argument("--demo-la", action="store_true")
+    geo = p.add_mutually_exclusive_group()
+    geo.add_argument("--city", dest="city", action="store_true", default=None)
+    geo.add_argument("--no-city", dest="city", action="store_false")
     mode.add_argument("--offline", action="store_true")
     p.add_argument("--ip", action="append", metavar="PUBLIC_IP")
     p.add_argument("--asn")
@@ -456,6 +463,7 @@ def options(args):
     p.add_argument("-h", "--help", action="store_true")
     p.add_argument("-I", "--no-img", "--no-image", "-S", "-n", action="store_true")
     opt = p.parse_args(args)
+    opt.demo = opt.demo or opt.demo_la
     if not args or opt.help or opt.version:
         usage = HELP.format(version=VERSION, sites=", ".join(SITES))
         if os.name == "nt":
@@ -493,6 +501,8 @@ def options(args):
     if opt.demo and (opt.preview or opt.family or opt.dual or opt.full_ip or opt.provider or opt.sites is not None or opt.region):
         raise UserError("演示使用固定合成数据，只能搭配输出选项。")
     opt.full = opt.full or opt.demo
+    if opt.city is None:
+        opt.city = (opt.full or opt.intel) and not opt.offline
     opt.provider = opt.provider or ("all" if opt.full else "ipquery")
     opt.providers = {"all": list(DATABASES), "both": ["ipquery", "ippure"]}.get(opt.provider, [opt.provider])
     opt.families = [4, 6] if opt.dual else [opt.family]
@@ -838,7 +848,7 @@ def project_db(value, provider):
                 flags=flags, usage=usage, company=company, policy=policy)
 
 
-def parse_source(data, provider, family, full):
+def parse_source(data, provider, family, full, include_place=False):
     try:
         value = obj(load_payload(data))
         if provider == "ipfast":
@@ -867,6 +877,8 @@ def parse_source(data, provider, family, full):
             "version": addr.version}
     if provider != "ipify":
         item.update(project_db(value, provider))
+        if include_place:
+            item.update(database_place(value, provider, item["country_code"]))
     return addr, item
 
 
@@ -1281,6 +1293,357 @@ def safe_place(raw):
     return " ".join(s.split())[:45]
 
 
+# The same two letters can mean different things. A subdivision is only
+# expanded in the namespace of its reported country (US-CA vs CA).
+REGION_NAMES = {
+    "US": """
+AL Alabama 阿拉巴马州
+AK Alaska 阿拉斯加州
+AZ Arizona 亚利桑那州
+AR Arkansas 阿肯色州
+CA California 加利福尼亚州
+CO Colorado 科罗拉多州
+CT Connecticut 康涅狄格州
+DE Delaware 特拉华州
+DC District of Columbia 哥伦比亚特区
+FL Florida 佛罗里达州
+GA Georgia 佐治亚州
+HI Hawaii 夏威夷州
+ID Idaho 爱达荷州
+IL Illinois 伊利诺伊州
+IN Indiana 印第安纳州
+IA Iowa 艾奥瓦州
+KS Kansas 堪萨斯州
+KY Kentucky 肯塔基州
+LA Louisiana 路易斯安那州
+ME Maine 缅因州
+MD Maryland 马里兰州
+MA Massachusetts 马萨诸塞州
+MI Michigan 密歇根州
+MN Minnesota 明尼苏达州
+MS Mississippi 密西西比州
+MO Missouri 密苏里州
+MT Montana 蒙大拿州
+NE Nebraska 内布拉斯加州
+NV Nevada 内华达州
+NH New Hampshire 新罕布什尔州
+NJ New Jersey 新泽西州
+NM New Mexico 新墨西哥州
+NY New York 纽约州
+NC North Carolina 北卡罗来纳州
+ND North Dakota 北达科他州
+OH Ohio 俄亥俄州
+OK Oklahoma 俄克拉何马州
+OR Oregon 俄勒冈州
+PA Pennsylvania 宾夕法尼亚州
+RI Rhode Island 罗得岛州
+SC South Carolina 南卡罗来纳州
+SD South Dakota 南达科他州
+TN Tennessee 田纳西州
+TX Texas 得克萨斯州
+UT Utah 犹他州
+VT Vermont 佛蒙特州
+VA Virginia 弗吉尼亚州
+WA Washington 华盛顿州
+WV West Virginia 西弗吉尼亚州
+WI Wisconsin 威斯康星州
+WY Wyoming 怀俄明州""",
+    "CA": """
+AB Alberta 艾伯塔省
+BC British Columbia 不列颠哥伦比亚省
+MB Manitoba 曼尼托巴省
+NB New Brunswick 新不伦瑞克省
+NL Newfoundland and Labrador 纽芬兰与拉布拉多省
+NS Nova Scotia 新斯科舍省
+NT Northwest Territories 西北地区
+NU Nunavut 努纳武特地区
+ON Ontario 安大略省
+PE Prince Edward Island 爱德华王子岛省
+QC Quebec 魁北克省
+SK Saskatchewan 萨斯喀彻温省
+YT Yukon 育空地区""",
+    "AU": """
+NSW New South Wales 新南威尔士州
+QLD Queensland 昆士兰州
+VIC Victoria 维多利亚州
+WA Western Australia 西澳大利亚州
+ACT Australian Capital Territory 首都领地
+SA South Australia 南澳大利亚州
+TAS Tasmania 塔斯马尼亚州
+NT Northern Territory 北领地""",
+    "GB": """
+ENG England 英格兰
+SCT Scotland 苏格兰
+WLS Wales 威尔士
+NIR Northern Ireland 北爱尔兰""",
+    "CN": """
+BJ Beijing 北京
+TJ Tianjin 天津
+SH Shanghai 上海
+CQ Chongqing 重庆
+GD Guangdong 广东省
+JS Jiangsu 江苏省
+ZJ Zhejiang 浙江省
+SC Sichuan 四川省
+FJ Fujian 福建省
+SN Shaanxi 陕西省
+SX Shanxi 山西省
+HB Hubei 湖北省
+HN Hunan 湖南省
+HE Hebei 河北省
+HA Henan 河南省
+SD Shandong 山东省
+AH Anhui 安徽省
+HI Hainan 海南省
+GX Guangxi 广西
+GZ Guizhou 贵州省
+YN Yunnan 云南省
+JX Jiangxi 江西省
+LN Liaoning 辽宁省
+JL Jilin 吉林省
+HL Heilongjiang 黑龙江省
+GS Gansu 甘肃省
+NM Inner Mongolia 内蒙古
+NX Ningxia 宁夏
+QH Qinghai 青海省
+XZ Tibet 西藏
+XJ Xinjiang 新疆""",
+    "JP": """
+TOK Tokyo 东京都
+OSA Osaka 大阪府
+KAN Kanagawa 神奈川县
+SAI Saitama 埼玉县
+CHI Chiba 千叶县
+HOK Hokkaido 北海道
+FUK Fukuoka 福冈县
+AIC Aichi 爱知县""",
+    "DE": "HE Hesse 黑森州\nBE Berlin 柏林\nBY Bavaria 巴伐利亚州\nHH Hamburg 汉堡",
+    "NL": "NH North Holland 北荷兰省\nZH South Holland 南荷兰省",
+    "FR": "IDF Île-de-France 法兰西岛大区",
+    "TW": "TPE Taipei 台北\nNWT New Taipei 新北\nTYN Taoyuan 桃园",
+}
+
+CITY_NAMES = {
+    "US": """Los Angeles 洛杉矶|San Francisco 旧金山|San Jose 圣何塞|San Diego 圣迭戈|Sacramento 萨克拉门托|
+Santa Clara 圣克拉拉|Sunnyvale 森尼韦尔|Mountain View 山景城|Fremont 弗里蒙特|Oakland 奥克兰|Irvine 尔湾|
+Palo Alto 帕洛阿尔托|Pasadena 帕萨迪纳|Burbank 伯班克|El Segundo 埃尔塞贡多|Anaheim 阿纳海姆|
+Long Beach 长滩|Santa Monica 圣莫尼卡|Beverly Hills 比弗利山庄|San Mateo 圣马特奥|Cupertino 库比蒂诺|
+San Bernardino 圣贝纳迪诺|Ontario 安大略市|Walnut 沃尔纳特|New York 纽约|Newark 纽瓦克|Secaucus 锡考克斯|
+Jersey City 泽西城|Seattle 西雅图|Bellevue 贝尔维尤|Portland 波特兰|Hillsboro 希尔斯伯勒|Las Vegas 拉斯维加斯|
+Phoenix 菲尼克斯|Denver 丹佛|Salt Lake City 盐湖城|Dallas 达拉斯|Houston 休斯敦|Austin 奥斯汀|San Antonio 圣安东尼奥|
+Chicago 芝加哥|Kansas City 堪萨斯城|St. Louis 圣路易斯|Atlanta 亚特兰大|Miami 迈阿密|Orlando 奥兰多|Tampa 坦帕|
+Washington 华盛顿|Ashburn 阿什本|Reston 雷斯顿|Herndon 赫恩登|Boston 波士顿|Cambridge 剑桥|Philadelphia 费城|
+Pittsburgh 匹兹堡|Buffalo 布法罗|Columbus 哥伦布|Detroit 底特律|Charlotte 夏洛特|Honolulu 檀香山|Minneapolis 明尼阿波利斯""",
+    "CA": "Toronto 多伦多|Mississauga 密西沙加|Montreal 蒙特利尔|Vancouver 温哥华|Ottawa 渥太华|Calgary 卡尔加里|Edmonton 埃德蒙顿|Quebec City 魁北克市|Winnipeg 温尼伯|Burnaby 本拿比|Richmond 列治文|Markham 万锦|Waterloo 滑铁卢",
+    "AU": "Sydney 悉尼|Melbourne 墨尔本|Brisbane 布里斯班|South Brisbane 南布里斯班|Perth 珀斯|Adelaide 阿德莱德|Canberra 堪培拉",
+    "GB": "London 伦敦|Manchester 曼彻斯特|Birmingham 伯明翰|Edinburgh 爱丁堡|Glasgow 格拉斯哥|Slough 斯劳",
+    "JP": "Tokyo 东京|Osaka 大阪|Yokohama 横滨|Sapporo 札幌|Nagoya 名古屋|Fukuoka 福冈|Kyoto 京都|Kobe 神户|Chiyoda 千代田区|Shinjuku 新宿区|Shibuya 涩谷区|Minato 港区",
+    "SG": "Singapore 新加坡",
+    "HK": "Hong Kong 香港|Kowloon 九龙|Tsuen Wan 荃湾|Central 中环|Sha Tin 沙田|Kwai Chung 葵涌|Tseung Kwan O 将军澳",
+    "TW": "Taipei 台北|New Taipei 新北|Kaohsiung 高雄|Taichung 台中|Taoyuan 桃园|Hsinchu 新竹|Tainan 台南",
+    "KR": "Seoul 首尔|Busan 釜山|Incheon 仁川|Daejeon 大田",
+    "CN": """Shanghai 上海|Beijing 北京|Guangzhou 广州|Shenzhen 深圳|Hangzhou 杭州|Nanjing 南京|Chengdu 成都|
+Wuhan 武汉|Chongqing 重庆|Tianjin 天津|Suzhou 苏州|Xiamen 厦门|Fuzhou 福州|Xi'an 西安|Qingdao 青岛|
+Changsha 长沙|Jinan 济南|Zhengzhou 郑州|Ningbo 宁波|Foshan 佛山|Dongguan 东莞|Zhuhai 珠海|Wuxi 无锡|
+Dalian 大连|Shenyang 沈阳|Hefei 合肥|Nanchang 南昌|Kunming 昆明|Guiyang 贵阳|Shijiazhuang 石家庄|Harbin 哈尔滨""",
+    "DE": "Frankfurt am Main 法兰克福|Berlin 柏林|Munich 慕尼黑|Düsseldorf 杜塞尔多夫|Hamburg 汉堡|Nuremberg 纽伦堡",
+    "FR": "Paris 巴黎|Marseille 马赛|Lyon 里昂|Roubaix 鲁贝|Strasbourg 斯特拉斯堡",
+    "NL": "Amsterdam 阿姆斯特丹|Rotterdam 鹿特丹|The Hague 海牙|Haarlem 哈勒姆",
+    "IT": "Rome 罗马|Milan 米兰", "ES": "Madrid 马德里|Barcelona 巴塞罗那",
+    "IE": "Dublin 都柏林", "SE": "Stockholm 斯德哥尔摩", "FI": "Helsinki 赫尔辛基",
+    "CH": "Zurich 苏黎世|Geneva 日内瓦", "PL": "Warsaw 华沙", "TR": "Istanbul 伊斯坦布尔",
+    "IN": "Mumbai 孟买|Chennai 金奈|New Delhi 新德里|Bengaluru 班加罗尔|Hyderabad 海得拉巴",
+    "TH": "Bangkok 曼谷", "MY": "Kuala Lumpur 吉隆坡|Johor Bahru 新山", "ID": "Jakarta 雅加达",
+    "PH": "Manila 马尼拉", "VN": "Hanoi 河内|Ho Chi Minh City 胡志明市",
+    "BR": "São Paulo 圣保罗|Rio de Janeiro 里约热内卢", "AE": "Dubai 迪拜|Abu Dhabi 阿布扎比",
+    "MX": "Mexico City 墨西哥城", "NZ": "Auckland 奥克兰", "ZA": "Johannesburg 约翰内斯堡|Cape Town 开普敦",
+    "RU": "Moscow 莫斯科|Saint Petersburg 圣彼得堡",
+}
+
+
+def place_key(label):
+    if not label:
+        return ""
+    normalized = unicodedata.normalize("NFKD", label.casefold())
+    return "".join(c for c in normalized if c.isalnum())
+
+
+def place_indexes():
+    regions, cities = {}, {}
+    for cc, block in REGION_NAMES.items():
+        for line in block.strip().splitlines():
+            short, rest = line.split(" ", 1)
+            en, zh = rest.rsplit(" ", 1)
+            for spelling in (short, cc + "-" + short, en, zh):
+                regions[cc, place_key(spelling)] = (en, zh)
+    for cc, block in CITY_NAMES.items():
+        for line in block.split("|"):
+            en, zh = line.strip().rsplit(" ", 1)
+            for spelling in (en, zh, zh + "市"):
+                cities[cc, place_key(spelling)] = (en, zh)
+    for cc, alias, canonical in (
+            ("US", "加州", "California"), ("US", "德克萨斯州", "Texas"), ("US", "德州", "Texas"),
+            ("CA", "卑诗省", "British Columbia"), ("DE", "Hessen", "Hesse"),
+            ("JP", "Tokyo-to", "Tokyo"), ("JP", "Osaka-fu", "Osaka")):
+        regions[cc, place_key(alias)] = regions[cc, place_key(canonical)]
+    for cc, alias, canonical in (
+            ("US", "洛杉磯", "Los Angeles"), ("US", "紐約", "New York"), ("US", "New York City", "New York"),
+            ("US", "San José", "San Jose"), ("US", "三藩市", "San Francisco"), ("US", "Washington DC", "Washington"),
+            ("CA", "溫哥華", "Vancouver"), ("DE", "Frankfurt", "Frankfurt am Main"), ("DE", "München", "Munich"),
+            ("TW", "臺北", "Taipei"), ("TW", "Taipei City", "Taipei"), ("IN", "Bangalore", "Bengaluru")):
+        cities[cc, place_key(alias)] = cities[cc, place_key(canonical)]
+    return regions, cities
+
+
+REGION_INDEX, CITY_INDEX = place_indexes()
+
+
+def clean_location(value):
+    # Some APIs return {name: "..."}; ignore all other members, including coordinates.
+    if isinstance(value, dict):
+        value = value.get("name")
+    if not isinstance(value, str):
+        return None
+    # Permit common abbreviated place names without accepting URL-like inputs.
+    value = re.sub(r"(?i)^(St|Mt|Ft|Ste)\. ", r"\1 ", value)
+    if value.casefold() in ("washington, d.c.", "washington, dc", "washington d.c."):
+        value = "Washington DC"
+    label = safe_place(value)
+    if not label or place_key(label) in ("na", "none", "null", "unknown", "undefined", "notavailable", "unspecified", "未知"):
+        return None
+    return label
+
+
+def normalize_place(cc, area, city):
+    area, city = clean_location(area), clean_location(city)
+    region, region_zh = REGION_INDEX.get((cc, place_key(area)), (area, None))
+    name, city_zh = CITY_INDEX.get((cc, place_key(city)), (city, None))
+    # A code-like city such as "LA" is ambiguous. Never turn it into Los Angeles.
+    if name and len(name) <= 2 and name.isascii() and name.isupper():
+        name, city_zh = None, None
+    return dict(region=region, city=name, region_zh=region_zh, city_zh=city_zh)
+
+
+def database_place(value, provider, country):
+    if provider == "ipquery":
+        source = obj(value.get("location"))
+    elif provider == "ipfast":
+        source = obj(value.get("geo"))
+    else:
+        source = value
+    area = (source.get("region_name") or source.get("region") or source.get("state")
+            or source.get("regionCode") or source.get("region_code"))
+    town = source.get("city_name") or source.get("city") or source.get("cityName")
+    return normalize_place(country, area, town)
+
+
+def location_result(checks, bundle):
+    # One vote per source, per address. Select a city before its state, so a
+    # conflicting pair of results cannot manufacture a city/state combination.
+    entries = [v for v in checks if v.get("provider") and "error" not in v]
+    entries += [s for s in (bundle or {}).get("sources", []) if s.get("state") in ("ok", "partial")]
+    names = {}
+    for entry in entries:
+        name = entry.get("provider") or entry.get("name")
+        if name and name not in names:
+            names[name] = entry
+    countries = [v["country_code"] for v in names.values() if v.get("country_code")]
+    selected = majority([v["country_code"] for v in checks if v.get("country_code")]) or majority(countries)
+    empty = dict(country_code=selected, city=None, city_zh=None, region=None, region_zh=None,
+                 status="unknown", agreeing=0, total=0)
+    if len(set(countries)) > 1 and selected is None:
+        return dict(empty, status="conflict")
+    usable = []
+    for item in names.values():
+        code = item.get("country_code")
+        if code and selected and code != selected:
+            continue
+        if not code and item.get("country") and selected in COUNTRY_DATA:
+            if place_key(item["country"]) not in {place_key(x) for x in COUNTRY_DATA[selected][:2]}:
+                continue
+        record = normalize_place(code or selected, item.get("region"), item.get("city"))
+        if record["city"] or record["region"]:
+            usable.append(record)
+    if not usable:
+        return empty
+    towns = [entry for entry in usable if entry["city"]]
+    winner = majority([place_key(entry["city"]) for entry in towns])
+    supported = [entry for entry in towns if place_key(entry["city"]) == winner] if winner else []
+    records = supported if supported else usable
+    areas = [place_key(entry["region"]) for entry in records if entry["region"]]
+    chosen_area = majority(areas)
+    if winner and len(set(areas)) > 1 and not chosen_area:
+        return dict(empty, status="conflict", total=len(towns))
+    if chosen_area:
+        state = next(v for v in records if place_key(v["region"]) == chosen_area)
+        empty.update(region=state["region"], region_zh=state["region_zh"])
+    if not towns:
+        return dict(empty, status="region" if chosen_area else "conflict",
+                    agreeing=areas.count(chosen_area), total=len(areas))
+    if not winner:
+        return dict(empty, status="conflict", total=len(towns))
+    consistent = [entry for entry in supported if not chosen_area or not entry["region"]
+                  or place_key(entry["region"]) == chosen_area]
+    if len(consistent) * 2 <= len(towns):
+        return dict(empty, status="conflict", total=len(towns))
+    n = len(consistent)
+    status = "single" if len(towns) == 1 else "consistent" if n == len(towns) else "majority"
+    return dict(empty, city=consistent[0]["city"], city_zh=consistent[0]["city_zh"],
+                status=status, agreeing=n, total=len(towns))
+
+
+def project_locations(report, enabled):
+    for row in report["results"]:
+        bundles = {b["exit_id"]: b for b in row.get("intel", [])}
+        for source in [*row["checks"], *(entry for b in bundles.values() for entry in b["sources"])]:
+            if not enabled:
+                for key in ("region", "city", "region_zh", "city_zh"):
+                    source.pop(key, None)
+            elif source.get("region") or source.get("city"):
+                source.update(normalize_place(source.get("country_code"), source.get("region"), source.get("city")))
+        if enabled:
+            locations = {}
+            for tag in dict.fromkeys(x["exit_id"] for x in row["checks"] if "error" not in x):
+                local = [x for x in row["checks"] if x.get("exit_id") == tag and "error" not in x]
+                locations[tag] = location_result(local, bundles.get(tag))
+            if locations:
+                row["locations"] = locations
+        else:
+            row.pop("locations", None)
+    return report
+
+
+def location_caption(location):
+    if not location:
+        return ""
+    state = location["status"]
+    if state == "conflict":
+        return "来源有分歧"
+    if state == "region":
+        return "仅省州"
+    if state == "unknown":
+        return "未提供位置"
+    if state == "single":
+        return "单一来源"
+    return "%d / %d 来源一致" % (location["agreeing"], location["total"])
+
+
+def place_label(item, bilingual=True):
+    if not item:
+        return ""
+    region, town = item.get("region"), item.get("city")
+    labels = [item.get("region_zh") or region, item.get("city_zh") or town]
+    if region and town and place_key(region) == place_key(town):
+        labels = labels[1:]
+    if item.get("status") == "conflict":
+        labels.append("城市待确认")
+    elif item.get("status") == "unknown":
+        return "未提供城市"
+    displayed = " · ".join(dict.fromkeys(part for part in labels if part))
+    originals = list(dict.fromkeys(x for x in (town, region) if x and x not in labels))
+    return (displayed + "  /  " + ", ".join(originals)) if bilingual and originals else displayed
+
+
 def signal_count(raw):
     return raw if type(raw) is int and 0 <= raw <= 10**9 else None
 
@@ -1402,7 +1765,7 @@ def parse_intel(data, name, expected):
     if public_address(addr) != expected:
         return intel_stub(name, "mismatch")
     item.update(country_code=cc_code(cc), asn=as_number(asn), flags=flags, usage=network_label(usage),
-                company=network_label(company), city=safe_place(city), region=safe_place(region),
+                company=network_label(company), city=clean_location(city), region=clean_location(region),
                 country=safe_place(country))
     if not item["usage"] and flags.get("is_datacenter") is True:
         item["usage"] = "托管"
@@ -1695,6 +2058,10 @@ def add_demo_intel(row):
 
 
 def collect(opt, fetch=request, cache=None):
+    return project_locations(collect_raw(opt, fetch, cache), opt.city)
+
+
+def collect_raw(opt, fetch, cache):
     snapshot = {}
     directory = Path(cache) if cache is not None else feed_cache() if opt.intel else None
     if opt.ip:
@@ -1713,7 +2080,7 @@ def collect(opt, fetch=request, cache=None):
             if code != 200:
                 raise ContentFailure("IP 查询返回 HTTP %d" % code)
             try:
-                addr, result = parse_source(payload, source, family, opt.full_ip)
+                addr, result = parse_source(payload, source, family, opt.full_ip, include_place=opt.city)
             except Failure as err:
                 raise ContentFailure(str(err))
             result["elapsed_ms"] = elapsed
@@ -1763,7 +2130,7 @@ def collect(opt, fetch=request, cache=None):
     return report
 
 
-def demo_report():
+def demo_report(los_angeles=False, include_place=True):
     # Fixed documentation addresses and synthetic data, never used as fallbacks.
     samples = [
         ("IPPure", "家宽", None, "fraudScore", 5, ".......1"),
@@ -1798,7 +2165,19 @@ def demo_report():
                               method="直连", elapsed_ms=74 + i * 19, status="合成示例"))
     row = dict(requested_family=4, checks=db, same_egress=True, sites=sites, region="us", country_code="CA")
     add_demo_intel(row)
-    return dict(version=VERSION, time_utc="DEMO", route="demo", masked=True, complete=True, full=True, demo=True, results=[row])
+    # Synthetic only. Neither demo is a fallback for a real or incomplete report.
+    for i, entry in enumerate(db):
+        entry.update(region="Ontario", city="Mississauga" if i == 2 else "Toronto")
+    if los_angeles:
+        bundle = row["intel"][0]
+        for item in [row, bundle, *db, *bundle["sources"], *sites]:
+            if item.get("country_code"):
+                item["country_code"] = "US"
+            if item.get("city"):
+                item.update(region="California", city="Santa Monica" if item["city"] == "Mississauga" else "Los Angeles")
+    report = dict(version=VERSION, time_utc="DEMO", route="demo", masked=True, complete=True,
+                  full=True, demo=True, results=[row])
+    return project_locations(report, include_place)
 
 
 # Shared rows power the terminal, text, SVG and HTML reports.
@@ -2372,6 +2751,10 @@ def layout(report, columns=7):
             put("identity", label, item["ip"],
                 "IPv%d" % item["version"], country or "未知", asn or "未知",
                 count)
+            loc = row.get("locations", {}).get(letter)
+            if loc:
+                note("IP 位置估计    " + place_label(loc) + "    /    " + location_caption(loc),
+                     "amber" if loc["status"] == "conflict" else "link")
         if not valid:
             note("未取得有效的公网地址。", "red")
         if mixed and row.get("intel"):
@@ -2389,6 +2772,9 @@ def layout(report, columns=7):
                     matrix("出口", [field(x.get("exit_id"), "amber") for x in part])
                 matrix("使用类型", [type_cell(x.get("usage")) for x in part])
                 matrix("网络类型", [type_cell(x.get("company")) for x in part])
+                if row.get("locations"):
+                    matrix("省州", [field(x.get("region_zh") or x.get("region")) for x in part])
+                    matrix("城市", [field(x.get("city_zh") or x.get("city")) for x in part])
                 matrix("响应耗时", [field(str(x["elapsed_ms"]) + " ms", "muted") if "elapsed_ms" in x
                                   else field("失败", "red") for x in part])
                 put("gap",)
@@ -2791,7 +3177,7 @@ def intel_html(bundle):
                          row["cap"], detail or signal_text(row)])
     sources = []
     for item in bundle["sources"]:
-        location = " / ".join(x for x in (item.get("region"), item.get("city")) if x)
+        location = place_label(item)
         code = item.get("country_code")
         if code in COUNTRY_DATA:
             place = (code, (" / " + location) if location else "")
@@ -2884,6 +3270,7 @@ def exit_groups(report):
             country = majority([d["country_code"] for d in local if d.get("country_code")])
             asn = majority([d["asn"] for d in local if d.get("asn")])
             groups.append(dict(row=row, tag=tag, checks=cohort, local=local, bundle=bundle, mixed=mixed,
+                               location=row.get("locations", {}).get(tag),
                                family=family, label=label, ip=item.get("ip", "未取得地址"),
                                country=country or (bundle or {}).get("country_code") or "—",
                                asn=asn or (bundle or {}).get("asn") or "ASN 未知"))
@@ -3005,7 +3392,8 @@ def lists_panel(b, x, y, bundle):
         b.text(x + 465, y + 180, "%d 个来源" % len(geo), "dim", 15, 500, "end")
         for idx, entry in enumerate(geo):
             xx, yy = x + 21 + 232 * (idx % 2), y + 211 + 31 * (idx // 2)
-            place = entry.get("city") or entry.get("region") or entry.get("country_code") or entry.get("country") or "—"
+            place = (entry.get("city_zh") or entry.get("city") or entry.get("region_zh")
+                     or entry.get("region") or entry.get("country_code") or entry.get("country") or "—")
             b.text(xx, yy, entry["name"], "dim", 15.5, limit=12)
             b.text(xx + 211, yy, place, "blue", 16, 550, "end", limit=12)
     else:
@@ -3119,12 +3507,13 @@ def services_panel(b, y, row, small):
     if not lines:
         return y
     n = len(row["sites"])
-    h = 57 + 43 * len(lines)
+    step = 39 if len(lines) > 6 else 43
+    h = 57 + step * len(lines)
     b.panel(24, y, "服务与地区", "%d 个站点" % n, w=b.w-48, h=h)
     if not small:
         b.text(206, y + 32, "可达仅表示站点响应，地区以站点或边缘节点为准", "dim", 15.5)
     for i, (name, part) in enumerate(lines):
-        yy = y + 45 + i * 43
+        yy = y + 45 + i * step
         b.text(44, yy + 24, name, "link" if name != "续" else "quiet", 16.5, 600, limit=13)
         if small:
             tones = [service_state(item)[1] for item in part]
@@ -3168,6 +3557,23 @@ def services_panel(b, y, row, small):
     return y + h + 12
 
 
+def location_strip(b, y, location, compact):
+    if not location:
+        return y
+    warn = location["status"] == "conflict"
+    tone = "amber" if warn else "accent"
+    b.box(24, y - 4, b.w - 48, 34, tone, 8, alpha=0.08)
+    b.nodes.append(('<g transform="translate(37 %d)" fill="none" stroke="%s" stroke-width="1.8">'
+                    '<path d="M10 20Q2 12 2 8.5A8 8 0 1 1 18 8.5Q18 12 10 20Z"/>'
+                    '<circle cx="10" cy="8.5" r="2.6"/></g>') % (y + 2, b.ink[tone]))
+    if not compact:
+        b.text(68, y + 19, "IP 位置估计", tone, 16.5, 650)
+    b.text(67 if compact else 185, y + 19, place_label(location, not compact),
+           "white", 17 if compact else 18, 620, limit=29 if compact else 99)
+    b.text(b.w - 40, y + 19, location_caption(location), tone, 14.5 if compact else 16, 540, "end")
+    return y + 39
+
+
 def overview_svg(report, group, narrow=False):
     row, bundle = group["row"], group["bundle"]
     # Smaller reports avoid empty columns.
@@ -3176,6 +3582,7 @@ def overview_svg(report, group, narrow=False):
     compact = narrow or identity_only
     b = Board(536 if compact else 1536)
     y = board_header(b, report, group, compact)
+    y = location_strip(b, y, group.get("location"), compact)
     if bundle:
         risk_panel(b, 24, y, bundle)
     elif not group["local"]:
@@ -3536,12 +3943,18 @@ def evidence_content(report):
         fam = row["requested_family"]
         title = "IPv%d" % fam if fam in (4, 6) else "检测结果"
         out.append("<h2>" + title + "</h2>")
+        for tag, loc in row.get("locations", {}).items():
+            label = "出口 " + tag + " · " if row.get("same_egress") is False else ""
+            out.append('<p class="notice">' + html.escape(label + "IP 位置估计   " + place_label(loc)
+                       + "   /   " + location_caption(loc)) + "。城市来自 IP 数据库，仅供参考。</p>")
         for bundle in row.get("intel", []):
             out.append(intel_html(bundle))
         if row.get("checks") and not report.get("target_lookup"):
+            places = bool(row.get("locations"))
+            column = "<th>省州与城市</th>" if places else ""
             out.append("<details><summary>各 IP 数据库的判断</summary><table><thead><tr>"
-                       "<th>来源</th><th>出口</th><th>地区</th><th>ASN</th><th>类型</th><th>风险分</th><th>响应</th>"
-                       "</tr></thead><tbody>")
+                       "<th>来源</th><th>出口</th><th>国家或地区</th>" + column +
+                       "<th>ASN</th><th>类型</th><th>风险分</th><th>响应</th></tr></thead><tbody>")
             for item in row["checks"]:
                 if "error" in item:
                     fields = [item["provider"], "—", "—", "—", "—", "—", item["error"]]
@@ -3549,6 +3962,8 @@ def evidence_content(report):
                     fields = [item["provider"], item["ip"], item.get("country_code"), item.get("asn"),
                               item.get("usage") or item.get("company"), item.get("score"),
                               str(item["elapsed_ms"]) + " ms" if "elapsed_ms" in item else None]
+                if places:
+                    fields.insert(3, place_label(item) or "—")
                 out.append(evidence_row(fields))
             out.append("</tbody></table></details>")
         if not row["sites"]:
@@ -3703,6 +4118,7 @@ def self_test():
                    assessment([], [{"hit": True, "id": "drop4", "name": "test"}], "未知")["score"] == 90,
                    assessment([], [], "未知")["score"] is None,
                    parse_feed("tor", b"192.0.2.1\n")["count"] == 1])
+    checks.append(normalize_place("US", "CA", "Los Angeles")["city_zh"] == "洛杉矶")
     if not all(checks):
         raise Failure("自检未通过。")
     print("离线自检通过，未发起网络请求。")
@@ -3767,7 +4183,7 @@ def main(args=None):
         preview(opt)
         return 0
     if opt.demo:
-        report = demo_report()
+        report = demo_report(los_angeles=opt.demo_la, include_place=opt.city)
     else:
         if not opt.offline:
             check_curl()
