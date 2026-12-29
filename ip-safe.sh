@@ -25,10 +25,13 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import stat
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def transport_runtime():
@@ -139,8 +142,7 @@ def validate_output(path):
 BODY_LIMIT = 32768
 HTTPS_PORT = 443
 
-# Fixed destinations only. Never concatenate an observed address or a response
-# field into another request. There is deliberately no general URL option.
+# Fixed destinations only. Address-parameter lookups require --ip or --share-ip.
 SOURCES = {
     "ippure": ("IPPure", "https://my.ippure.com/v1/info"),
     "ipforai": ("IPForAI", "https://ipforai.cc/json"),
@@ -253,12 +255,19 @@ HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
   ./ip-safe.sh --direct --full --open         七库对照、服务检测并打开深色报告
   ./ip-safe.sh -x socks5h://127.0.0.1:7890 --full
   ./ip-safe.sh --direct                       只查 IPQuery
+  ./ip-safe.sh --direct --intel --open        查本机出口、风险信号与本地名单
+  ./ip-safe.sh --direct --ip 1.1.1.1 --open   查指定公网 IPv4 / IPv6
+  ./ip-safe.sh --offline --ip 1.1.1.1         只查本地已有名单
   ./ip-safe.sh --full --preview               离线列出请求目标
   ./ip-safe.sh --self-test                    离线自检
 
 联网时必须选择 --direct 或 -x。忽略环境代理和 .curlrc，代理失败不会改走直连。
 服务方能看到连接出口。报告默认掩码，省略城市、坐标、代理地址和原始响应。
 
+  --intel                      对照风险信号、地区、ASN 和六类本地名单
+  --share-ip                   允许把检测到的单一出口 IP 提交到固定情报接口
+  --ip IP                      使用指定公网 IP，联网时会提交地址，不探测目标
+  --offline --ip IP [--asn N]  仅对照缓存，缺失不会自动联网
   --full                       多库与页面检测，自动选择地区组
   --provider NAME              ipquery、ippure、both、ipify、ipforai、ipfast、
                                ipwhois、ipinfo、ip2loc 或 all
@@ -318,12 +327,123 @@ def proxy_url(raw):
     return Route("%s://%s:%d" % (scheme, remote, int(port)), str(addr), int(port))
 
 
+# v1.3: All queries are single-address lookups at fixed providers. The
+# requested IP is input data for their APIs, never the destination of a socket.
+class IntelQuery(NamedTuple):
+    source: str
+    target: str = ""
+
+
+INTEL_NAMES = {"freegeo": "FreeIPAPI", "technik": "TechnikNews", "ipapi": "ipapi.is", "proxycheck": "proxycheck",
+               "abuse": "AbuseIPDB", "crowd": "CrowdSec", "vt": "VirusTotal"}
+INTEL_KEYS = {"ipapi": ("IPSAFE_IPAPI_KEY", "X-API-Key"),
+              "abuse": ("IPSAFE_ABUSEIPDB_KEY", "Key"),
+              "crowd": ("IPSAFE_CROWDSEC_KEY", "x-api-key"),
+              "vt": ("IPSAFE_VIRUSTOTAL_KEY", "x-apikey")}
+INTEL_BASE = {"freegeo": "https://free.freeipapi.com/api/v1/json", "technik": "https://api.techniknews.net/ipgeo/",
+              "ipapi": "https://api.ipapi.is/",
+              "proxycheck": "https://proxycheck.io/v3/",
+              "abuse": "https://api.abuseipdb.com/api/v2/check",
+              "crowd": "https://cti.api.crowdsec.net/v2/smoke/",
+              "vt": "https://www.virustotal.com/api/v3/ip_addresses/"}
+NEEDS_ADDRESS = ("abuse", "crowd", "vt")
+FEEDS = {
+    "drop4": "https://www.spamhaus.org/drop/drop_v4.json",
+    "drop6": "https://www.spamhaus.org/drop/drop_v6.json",
+    "asndrop": "https://www.spamhaus.org/drop/asndrop.json",
+    "et": "https://rules.emergingthreats.net/blockrules/compromised-ips.txt",
+    "cins": "https://cinsscore.com/list/ci-badguys.txt",
+    "blocklist": "https://lists.blocklist.de/lists/all.txt",
+    "tor": "https://check.torproject.org/torbulkexitlist",
+}
+LIST_NAMES = {"drop4": "Spamhaus DROP", "drop6": "Spamhaus DROPv6", "asndrop": "Spamhaus ASN-DROP",
+              "et": "ET Compromised", "cins": "CINS Army", "blocklist": "Blocklist.de", "tor": "Tor Exit"}
+INTEL_LIMIT = 1024 * 1024
+FEED_LIMIT = 8 * 1024 * 1024
+FEED_TTL = {"drop4": 86400, "drop6": 86400, "asndrop": 86400,
+            "et": 21600, "cins": 21600, "blocklist": 3600, "tor": 3600}
+STALE_AFTER = 3
+BAD_SOURCE = {"missing_key": "无密钥", "disabled": "未启用", "mismatch": "出口不同",
+              "quota": "限流", "unavailable": "不可用", "denied": "未授权",
+              "invalid": "数据异常", "offline": "离线", "transport": "连接失败",
+              "redirect": "未跟随", "needs_ip": "需授权", "partial": "精简数据", "ok": "有效"}
+
+
+def public_address(raw):
+    if not isinstance(raw, str) or not re.fullmatch(r"[a-fA-F0-9:.]{2,45}", raw):
+        raise ValueError
+    ip = ipaddress.ip_address(raw)
+    if (not ip.is_global or ip.is_multicast or ip.is_unspecified or ip.is_reserved
+            or ip.is_loopback or ip.is_link_local or ip.is_private or
+            (ip.version == 6 and (ip.ipv4_mapped or ip.is_site_local))):
+        raise ValueError
+    return ip
+
+
+def intel_input(query):
+    if not isinstance(query, IntelQuery) or query.source not in INTEL_BASE:
+        raise UserError("非法情报来源。")
+    name, raw = query
+    try:
+        address = str(public_address(raw)) if raw else ""
+    except ValueError:
+        raise UserError("仅接受单个公网 IPv4 或 IPv6。")
+    if not address and name in NEEDS_ADDRESS:
+        raise UserError("此服务需要明确授权查询的公网 IP。")
+    url = INTEL_BASE[name]
+    if address:
+        if name == "abuse":
+            url += "?ipAddress=" + address.replace(":", "%3A") + "&maxAgeInDays=90"
+        elif name == "freegeo":
+            url += "/" + address
+        elif name == "ipapi":
+            url += "?q=" + address.replace(":", "%3A")
+        else:
+            url += address
+    # Feed the fixed URL and optional key through stdin. Neither is embedded
+    # in curl's process arguments, report, errors, or any on-disk curl config.
+    payload = 'url = "' + url + '"\n'
+    if name in INTEL_KEYS:
+        variable, header = INTEL_KEYS[name]
+        key = os.environ.get(variable, "")
+        if key:
+            if not re.fullmatch(r"[A-Za-z0-9_.~+/=-]{4,512}", key):
+                raise UserError(variable + " 的格式无效。")
+            payload += 'header = "' + header + ': ' + key + '"\n'
+        elif name in NEEDS_ADDRESS:
+            raise UserError(variable + " 未配置。")
+    return payload.encode("ascii")
+
+
+def intel_plan(opt):
+    entries = []
+    for name, base in INTEL_BASE.items():
+        if opt.offline:
+            continue
+        if name in NEEDS_ADDRESS and not opt.share_ip:
+            continue
+        if name in NEEDS_ADDRESS and not os.environ.get(INTEL_KEYS[name][0]):
+            continue
+        entries.append({"method": "GET", "url": base, "kind": "intel",
+                        "address": "submitted" if opt.share_ip else "connection"})
+    for key, url in FEEDS.items():
+        if opt.offline or (opt.ip and key == ("drop6" if opt.ip.version == 4 else "drop4")):
+            continue
+        entries.append({"method": "GET", "url": url, "kind": "feed", "address": "none"})
+    return entries
+
+
 def options(args):
     p = Parser(prog="ip-safe.sh", add_help=False, allow_abbrev=False)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--direct", action="store_true")
     mode.add_argument("-x", "--proxy", action="append")
     mode.add_argument("--demo", action="store_true")
+    mode.add_argument("--offline", action="store_true")
+    p.add_argument("--ip", action="append", metavar="PUBLIC_IP")
+    p.add_argument("--asn")
+    p.add_argument("--intel", action="store_true")
+    p.add_argument("--share-ip", action="store_true")
     family = p.add_mutually_exclusive_group()
     family.add_argument("-4", dest="family", action="store_const", const=4)
     family.add_argument("-6", dest="family", action="store_const", const=6)
@@ -356,7 +476,26 @@ def options(args):
     if opt.proxy and (len(opt.proxy) != 1 or opt.dual):
         raise UserError("只接受一个代理。代理模式不支持 --dual。")
     opt.route = proxy_url(opt.proxy[0]) if opt.proxy else None
-    if not (opt.route or opt.direct or opt.preview or opt.demo):
+    if opt.demo and (opt.ip or opt.share_ip or opt.asn is not None):
+        raise UserError("合成演示不接受真实 IP 或 ASN。")
+    if opt.ip:
+        if len(opt.ip) != 1 or opt.family or opt.dual or opt.provider or opt.region or opt.sites is not None or opt.full:
+            raise UserError("--ip 只接受一个公网地址，不与出口检测、地址族或站点选项混用。")
+        try:
+            opt.ip = public_address(opt.ip[0])
+        except ValueError:
+            raise UserError("只支持单个公网 IPv4 / IPv6 地址，不能使用主机名或网段。")
+    if opt.asn is not None:
+        if not opt.offline:
+            raise UserError("--asn 只用于离线名单查询。")
+        opt.asn = as_number(opt.asn.upper())
+        if opt.asn is None:
+            raise UserError("请提供有效的 ASN。")
+    if opt.offline and (not opt.ip or opt.share_ip):
+        raise UserError("--offline 需要 --ip，不能与 --share-ip 一起使用。")
+    opt.share_ip = bool(opt.share_ip or (opt.ip and not opt.offline))
+    opt.intel = bool(opt.intel or opt.share_ip or opt.ip or opt.demo)
+    if not (opt.route or opt.direct or opt.offline or opt.preview or opt.demo):
         raise UserError("未联网。请明确选择 --direct 或 -x。离线可用 --demo 或 --preview。")
     if opt.demo and (opt.preview or opt.family or opt.dual or opt.full_ip or opt.provider or opt.sites is not None or opt.region):
         raise UserError("演示使用固定合成数据，只能搭配输出选项。")
@@ -364,6 +503,9 @@ def options(args):
     opt.provider = opt.provider or ("all" if opt.full else "ipquery")
     opt.providers = {"all": list(DATABASES), "both": ["ipquery", "ippure"]}.get(opt.provider, [opt.provider])
     opt.families = [4, 6] if opt.dual else [opt.family]
+    if opt.ip:
+        opt.providers = []
+        opt.families = [opt.ip.version]
     opt.region = opt.region or ("auto" if opt.full and opt.sites is None else "none")
     groups = opt.sites if opt.sites is not None else ("media,ai,web" if opt.full else "none")
     selected = []
@@ -394,6 +536,8 @@ def source_url(name, family):
 
 
 def route_title(opt):
+    if opt.offline:
+        return "离线名单"
     if opt.route:
         return "指定代理 · " + opt.route.url.split(":")[0]
     return "直连" if opt.direct else "未选择网络路径"
@@ -427,6 +571,8 @@ def preview(opt):
     plan = []
     for family in opt.families:
         requests = [{"method": "GET", "url": source_url(p, family)} for p in opt.providers]
+        if opt.intel:
+            requests += intel_plan(opt)
         requests += describe(opt.sites + regional_sites(opt.region, opt.sites))
         plan.append({"family": family or "auto", "requests": requests})
     extra = {}
@@ -437,15 +583,19 @@ def preview(opt):
                           "conditional_regions": extra}, ensure_ascii=False, indent=2))
         return
     print("离线预览  ·  " + route_title(opt))
+    if opt.intel:
+        print("单一地址将提交给下列启用的情报接口。" if opt.share_ip else
+              "不主动提交 IP 参数。名单仅在需要更新时下载。")
     for row in plan:
         print("自动选择地址族" if row["family"] == "auto" else "IPv%d" % row["family"])
         for item in row["requests"]:
-            print("  %-5s %s" % (item["method"], item["url"]))
+            suffix = "  [提交完整地址]" if item.get("address") == "submitted" else ""
+            print("  %-5s %s%s" % (item["method"], item["url"], suffix))
     if extra:
         print("条件请求  ·  每个地址族至多选择一个地区组。-R none 可关闭。")
         for key, items in extra.items():
             print("  %s  %s" % (key, "  ".join(i["url"] for i in items)))
-    print("未发起网络请求。实际检测时，目标服务会看到连接出口。")
+    print("离线模式仅检查已有缓存。" if opt.offline else "未发起网络请求。实际检测时，目标服务会看到连接出口。")
 
 
 def check_curl():
@@ -464,7 +614,11 @@ def curl_args(url, head, family, route):
     allowed = {v[1] for v in SITES.values()} if head else ({v[1] for v in SOURCES.values()} | set(IPIFY.values()))
     if head == "page":
         allowed |= set(PAGES.values()) | set(EDGES.values())
-    if url not in allowed or not url.startswith("https://"):
+    if head == "feed":
+        allowed = set(FEEDS.values())
+    if head == "intel":
+        intel_input(url)  # Re-validate the fixed provider and typed address.
+    elif not isinstance(url, str) or url not in allowed or not url.startswith("https://"):
         raise Failure("目标不在 HTTPS 白名单内。")
     cmd = [CURL, "-q", "--silent", "--globoff", "--proto", "=https",
            "--proto-redir", "=https", "--max-redirs", "0", "--tlsv1.2",
@@ -477,7 +631,12 @@ def curl_args(url, head, family, route):
         cmd += ["--noproxy", "*", "--proxy", ""]
         if family:
             cmd += ["--ipv%d" % family]
-    if head == "page":
+    if head == "intel":
+        cmd += ["--max-filesize", str(INTEL_LIMIT), "--header", "Accept: application/json"]
+    elif head == "feed":
+        cmd[cmd.index("--max-time") + 1] = "35"
+        cmd += ["--max-filesize", str(FEED_LIMIT)]
+    elif head == "page":
         cmd += ["--include", "--suppress-connect-headers", "--max-filesize", str(PAGE_LIMIT)]
     elif head:
         cmd += ["--head", "--output", os.devnull]
@@ -485,15 +644,17 @@ def curl_args(url, head, family, route):
         cmd += ["--max-filesize", str(BODY_LIMIT), "--header", "Accept: application/json"]
     fields = ("%{response_code}|%{ssl_verify_result}|%{num_redirects}|%{proxy_used}|"
               "%{remote_ip}|%{remote_port}|%{time_total}")
-    cmd += ["--write-out", "\n" + fields, "--url", url]
+    cmd += ["--write-out", "\n" + fields]
+    cmd += ["--config", "-"] if head == "intel" else ["--url", url]
     return cmd
 
 
 def request(url, head, family, route):
     try:
+        source = {"input": intel_input(url)} if head == "intel" else {"stdin": subprocess.DEVNULL}
         result = subprocess.run(curl_args(url, head, family, route), env=CLEAN_ENV, cwd=CURL_CWD,
-                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, timeout=12, check=False)
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=40 if head == "feed" else 12, check=False, **source)
     except subprocess.TimeoutExpired:
         raise Failure("超时")
     except OSError:
@@ -507,7 +668,7 @@ def request(url, head, family, route):
             raise ContentFailure("响应超过大小限制（curl 63）")
         raise Failure("%s（curl %d）" % (reason, result.returncode))
     body, sep, metrics = result.stdout.rpartition(b"\n")
-    limit = PAGE_LIMIT + 128 * 1024 if head == "page" else BODY_LIMIT
+    limit = {"page": PAGE_LIMIT + 128 * 1024, "feed": FEED_LIMIT, "intel": INTEL_LIMIT}.get(head, BODY_LIMIT)
     if not sep or len(body) > limit or len(metrics) > 256:
         raise Failure("响应或连接信息异常")
     try:
@@ -953,7 +1114,598 @@ def majority(items):
     return None
 
 
-def collect(opt, fetch=request):
+def feed_cache():
+    uid = str(os.getuid()) if hasattr(os, "getuid") else "current"
+    return Path(tempfile.gettempdir()) / ("ip-quality-safe-lists-v1-" + uid)
+
+
+def cache_dir(path, offline):
+    if not offline:
+        path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+        raise OSError
+    if hasattr(os, "getuid") and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+        raise OSError
+
+
+def parse_feed(key, data):
+    if not data or len(data) > FEED_LIMIT:
+        raise ValueError
+    try:
+        lines = data.decode("utf-8-sig").splitlines()
+    except UnicodeError:
+        raise ValueError
+    if not lines or len(lines) > 400000:
+        raise ValueError
+    by_family = {4: set(), 6: set()}
+    prefixes, systems = [], set()
+    count = 0
+    metadata = None
+    for line in lines:
+        if len(line) > 4096:
+            raise ValueError
+        line = line.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        if key in ("drop4", "drop6", "asndrop"):
+            if metadata is not None:
+                raise ValueError
+            row = obj(json.loads(line, object_pairs_hook=no_duplicates, parse_constant=invalid_number))
+            if row.get("type") == "metadata":
+                metadata = row.get("records")
+                if type(metadata) is not int or not metadata:
+                    raise ValueError
+                continue
+            if key == "asndrop":
+                asn = as_number(row.get("asn"))
+                if asn is None:
+                    raise ValueError
+                systems.add(asn)
+            else:
+                cidr = row.get("cidr")
+                if not isinstance(cidr, str) or "/" not in cidr:
+                    raise ValueError
+                net = ipaddress.ip_network(cidr)
+                if net.version != int(key[-1]) or net.prefixlen < (8 if net.version == 4 else 16):
+                    raise ValueError
+                prefixes.append(net)
+        else:
+            line = line.split("#", 1)[0].strip()
+            if not re.fullmatch(r"[0-9A-Fa-f:.]{2,45}", line):
+                raise ValueError
+            ip = ipaddress.ip_address(line)
+            by_family[ip.version].add(ip.packed)
+        count += 1
+    if not count or (key in ("drop4", "drop6", "asndrop") and count != metadata):
+        raise ValueError
+    return {"count": count, "prefixes": prefixes, "systems": systems, "addresses": by_family}
+
+
+def read_feed_cache(path):
+    info = path.lstat()
+    if (not stat.S_ISREG(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400
+            or not 0 < info.st_size <= FEED_LIMIT):
+        raise OSError
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0))
+    with os.fdopen(fd, "rb") as stream:
+        return stream.read(FEED_LIMIT + 1), info.st_mtime
+
+
+def cache_bytes(dest, body):
+    # Only public list bytes enter this cache. Never retain submitted IPs or reports.
+    fd, tmp = tempfile.mkstemp(prefix=".incoming-", dir=dest.parent)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(body)
+        os.replace(tmp, dest)
+    finally:
+        if os.path.lexists(tmp):
+            os.unlink(tmp)
+
+
+def get_feed(key, opt, fetch, directory):
+    now = time.time()
+    ttl = FEED_TTL[key]
+    path = directory / (key + ".list")
+    last_attempt = directory / (key + ".attempt")
+    try:
+        cache_dir(directory, opt.offline)
+    except OSError:
+        return {"state": "missing" if opt.offline else "cache_error"}
+    cached = None
+    try:
+        data, modified = read_feed_cache(path)
+        age = now - modified
+        if 0 <= age <= ttl * STALE_AFTER:
+            cached = parse_feed(key, data)
+            cached.update(state="cache" if age < ttl else "stale", fetched=int(modified))
+            if age < ttl:
+                return cached
+    except (OSError, ValueError, RecursionError):
+        pass
+    if opt.offline:
+        return cached or {"state": "missing"}
+    # An exclusive attempt marker prevents parallel processes from polling the
+    # same feed repeatedly. Even failed Spamhaus fetches have a one-hour gap.
+    try:
+        if os.path.lexists(last_attempt):
+            elapsed = now - last_attempt.lstat().st_mtime
+            if elapsed < 3600:
+                return cached or {"state": "cooldown"}
+            last_attempt.unlink()
+        with last_attempt.open("xb"):
+            pass
+    except OSError:
+        return cached or {"state": "cooldown"}
+    try:
+        status, data, _ = fetch(FEEDS[key], "feed", None, opt.route)
+        if status != 200:
+            return cached or {"state": "error"}
+        result = parse_feed(key, data)
+        cache_bytes(path, data)
+        result.update(state="fresh", fetched=int(now))
+        return result
+    except (OSError, ValueError, RecursionError, ContentFailure):
+        return cached or {"state": "invalid"}
+    except Failure:
+        if opt.route:
+            raise
+        return cached or {"state": "error"}
+
+
+def list_results(address, asn, snapshot):
+    records = []
+    for key in (("drop4" if address.version == 4 else "drop6"), "asndrop", "et", "cins", "blocklist", "tor"):
+        item = snapshot.get(key, {"state": "missing"})
+        status = item["state"]
+        hit = None
+        if status in ("fresh", "cache"):
+            if key == "asndrop":
+                if asn:
+                    hit = asn in item["systems"]
+                else:
+                    status = "no_asn"
+            elif key.startswith("drop"):
+                hit = any(address in network for network in item["prefixes"])
+            elif not item["addresses"][address.version]:
+                status = "unsupported"
+            else:
+                hit = address.packed in item["addresses"][address.version]
+        records.append({"id": key, "name": LIST_NAMES[key], "state": status, "hit": hit,
+                        "records": item.get("count"), "fetched": item.get("fetched")})
+    return records
+
+
+def safe_place(raw):
+    """Short location labels only. Never expose network-controlled markup or controls."""
+    if not isinstance(raw, str) or len(raw) > 72:
+        return None
+    s = unicodedata.normalize("NFC", raw).strip()
+    if (not s or not any(c.isalpha() for c in s) or s.lower() in ("unknown", "none", "null")
+            or not all(c.isalpha() or unicodedata.category(c) == "Mn" or c in " -'’()" for c in s)):
+        return None
+    return " ".join(s.split())[:45]
+
+
+def signal_count(raw):
+    return raw if type(raw) is int and 0 <= raw <= 10**9 else None
+
+
+def ip_flags(values, **mapping):
+    return {"is_" + key: yes_no(values.get(name)) for key, name in mapping.items()}
+
+
+def intel_stub(source, state):
+    return dict(id=source, name=INTEL_NAMES[source], state=state, country_code=None,
+                asn=None, flags={}, usage=None, company=None, score=None, metric=None)
+
+
+def behavior_labels(items):
+    if not isinstance(items, list):
+        return []
+    found = set()
+    for behavior in items[:64]:
+        name = obj(behavior).get("name")
+        if not isinstance(name, str):
+            continue
+        tokens = set(re.split("[^a-z0-9]+", name.lower()[:160]))
+        for code, terms in (("扫描", {"scan", "scanner", "scanning"}),
+                            ("暴力尝试", {"bruteforce", "brute", "bf"}),
+                            ("滥用", {"abuse", "spam"}), ("恶意软件", {"malware", "botnet"}),
+                            ("探测", {"probing", "probe"})):
+            if tokens & terms:
+                found.add(code)
+    return sorted(found)
+
+
+def parse_intel(data, name, expected):
+    if not 0 < len(data) <= INTEL_LIMIT:
+        raise ValueError
+    root = obj(json.loads(data.decode("utf-8"), object_pairs_hook=no_duplicates,
+                          parse_constant=invalid_number))
+    if root.get("error") or root.get("success") is False:
+        raise ValueError
+    item = intel_stub(name, "ok")
+    addr, cc, asn, usage, company, city, region, country = (None,) * 8
+    flags = {}
+    if name == "technik":
+        if root.get("status") != "success":
+            raise ValueError
+        addr = root.get("ip") or root.get("query")
+        cc, city, region = root.get("countryCode"), root.get("city"), root.get("regionName")
+        raw_as = root.get("as")
+        asn = raw_as.split(" ", 1)[0] if isinstance(raw_as, str) else None
+        flags = ip_flags(root, proxy="proxy", datacenter="hosting", mobile="mobile")
+    elif name == "freegeo":
+        addr = root.get("ipAddress")
+        cc, city, region = root.get("countryCode"), root.get("cityName"), root.get("regionName")
+        asn = root.get("asn")
+    elif name == "ipapi":
+        addr = root.get("ip")
+        location = obj(root.get("location"))
+        city = location.get("city") or root.get("city")
+        region = location.get("state") or location.get("region") or root.get("region")
+        country = location.get("country") or root.get("country")
+        cc = location.get("country_code") or root.get("country_code")
+        asdata = root.get("asn")
+        asn = asdata.split(" ", 1)[0] if isinstance(asdata, str) else obj(asdata).get("asn")
+        usage = obj(asdata).get("type")
+        company = obj(root.get("company")).get("type")
+        flags = ip_flags(root, proxy="is_proxy", vpn="is_vpn", tor="is_tor",
+                         datacenter="is_datacenter", abuse="is_abuser", bot="is_crawler", mobile="is_mobile")
+        if not any(v is not None for v in flags.values()):
+            item["state"] = "partial"
+    elif name == "proxycheck":
+        if root.get("status") not in ("ok", "warning"):
+            raise ValueError
+        entries = []
+        for key in root:
+            try:
+                ip = public_address(key)
+            except ValueError:
+                continue
+            entries.append((str(ip), obj(root[key])))
+        if len(entries) != 1:
+            raise ValueError
+        addr, entry = entries[0]
+        net, loc, det = (obj(entry.get(k)) for k in ("network", "location", "detections"))
+        cc, city, region = loc.get("country_code"), loc.get("city_name"), loc.get("region_name")
+        asn, usage = net.get("asn"), net.get("type")
+        flags = ip_flags(det, proxy="proxy", vpn="vpn", tor="tor", datacenter="hosting",
+                         compromised="compromised", bot="scraper", anonymous="anonymous")
+        item.update(score=score(det.get("risk")), metric="risk", confidence=score(det.get("confidence")))
+        if item["score"] is None and all(v is None for v in flags.values()):
+            raise ValueError
+    elif name == "abuse":
+        value = obj(root.get("data"))
+        addr, cc, usage = value.get("ipAddress"), value.get("countryCode"), value.get("usageType")
+        flags = ip_flags(value, tor="isTor")
+        item.update(score=score(value.get("abuseConfidenceScore")), metric="abuseConfidenceScore",
+                    reports_90d=signal_count(value.get("totalReports")),
+                    reporters=signal_count(value.get("numDistinctUsers")))
+        if item["score"] is None:
+            raise ValueError
+    elif name == "crowd":
+        addr = root.get("ip")
+        cc, asn = root.get("country_code"), root.get("as_num")
+        rep = root.get("reputation")
+        if rep not in ("safe", "benign", "suspicious", "malicious", "known", "unknown", "neutral"):
+            raise ValueError
+        item.update(reputation=rep, behaviors=behavior_labels(root.get("behaviors")))
+    elif name == "vt":
+        record = obj(root.get("data"))
+        if record.get("type") != "ip_address":
+            raise ValueError
+        info, addr = obj(record.get("attributes")), record.get("id")
+        cc, asn = info.get("country"), info.get("asn")
+        counts = obj(info.get("last_analysis_stats"))
+        votes = {k: signal_count(counts.get(k)) for k in ("malicious", "suspicious", "harmless", "undetected", "timeout")}
+        if votes["malicious"] is None or sum(v or 0 for k, v in votes.items() if k != "timeout") < 1:
+            raise ValueError
+        item.update(votes=votes)
+    else:
+        raise ValueError
+    if public_address(addr) != expected:
+        return intel_stub(name, "mismatch")
+    item.update(country_code=cc_code(cc), asn=as_number(asn), flags=flags, usage=network_label(usage),
+                company=network_label(company), city=safe_place(city), region=safe_place(region),
+                country=safe_place(country))
+    if not item["usage"] and flags.get("is_datacenter") is True:
+        item["usage"] = "托管"
+    return item
+
+
+def lookup_intel(name, address, opt, fetch, allow_share):
+    if opt.offline:
+        return intel_stub(name, "offline")
+    if name in NEEDS_ADDRESS:
+        if not os.environ.get(INTEL_KEYS[name][0]):
+            return intel_stub(name, "missing_key")
+        if not allow_share:
+            return intel_stub(name, "needs_ip")
+    query = IntelQuery(name, str(address) if allow_share else "")
+    try:
+        http, data, elapsed = fetch(query, "intel", None if allow_share else address.version, opt.route)
+        if http != 200:
+            state = ("redirect" if 300 <= http < 400 else
+                     {401: "denied", 403: "denied", 429: "quota"}.get(http, "unavailable"))
+            item = intel_stub(name, state)
+        else:
+            item = parse_intel(data, name, address)
+        item.update(http=http, elapsed_ms=elapsed)
+        return item
+    except (ValueError, RecursionError, OverflowError, ContentFailure):
+        return intel_stub(name, "invalid")
+    except Failure as error:
+        if opt.route:
+            raise
+        item = intel_stub(name, "transport")
+        # Only fixed local classifications; do not retain the original message.
+        code = re.search(r"curl ([0-9]{1,3})", str(error))
+        if code:
+            item["curl_code"] = int(code[1])
+        return item
+
+
+# Small local hints, intentionally not a complete registry. Common shared
+# networks are not proofs of how an individual address is being used.
+ASN_HINTS = {
+    "CDN": {13335, 20940, 54113, 16625},
+    "数据中心": {16509, 14618, 8075, 396982, 45102, 31898},
+    "托管": {14061, 16276, 24940, 20473, 63949, 51167},
+    "骨干网": {174, 1299, 3356, 2914, 3257, 6453},
+    "教育": {4538, 7497, 786, 11537},
+}
+PUBLIC_DNS = {"1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001",
+              "8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844",
+              "9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"}
+
+
+def network_label(value):
+    if not isinstance(value, str):
+        return None
+    kind = value.lower().strip().replace(" ", "_").replace("-", "_")
+    for label, options in (
+        ("住宅", ("家宽", "residential", "residential_isp", "home", "broadband")),
+        ("企业", ("商业", "corporate", "business", "company", "commercial", "enterprise")),
+        ("移动", ("移动", "mobile", "mobile_network", "wireless", "cellular", "mobile_isp")),
+        ("数据中心", ("机房", "datacenter", "data_center", "dch", "cloud", "hyperscaler")),
+        ("托管", ("hosting", "hosting_provider", "web_hosting", "data_center/web_hosting/transit")),
+        ("CDN", ("cdn", "content_delivery_network")),
+        ("公共 DNS", ("dns", "public_dns", "resolver")),
+        ("搜索引擎", ("search", "search_engine")),
+        ("骨干网", ("backbone", "transit", "network_transit")),
+        ("教育", ("教育", "education", "educational", "university")),
+        ("政府", ("政务", "government", "gov")),
+    ):
+        if kind in options:
+            return label
+    return None
+
+
+def classify_network(addr, asn, checks):
+    if str(addr) in PUBLIC_DNS:
+        return "公共 DNS", "已知解析器地址"
+    votes = []
+    for check in checks:
+        kind = check.get("usage") or check.get("company")
+        if kind not in ("CDN", "公共 DNS", "搜索引擎", "住宅", "托管", "数据中心", "企业",
+                        "移动", "骨干网", "教育", "政府"):
+            kind = network_label(kind)
+        flags = check.get("flags", {})
+        if not kind:
+            if flags.get("is_residential") is True:
+                kind = "住宅"
+            elif flags.get("is_mobile") is True:
+                kind = "移动"
+            elif flags.get("is_datacenter") is True:
+                kind = "托管"
+        if kind:
+            votes.append(kind)
+    main = majority(votes)
+    if len(votes) >= 2 and main:
+        return main, "数据源多数"
+    if asn:
+        for label, systems in ASN_HINTS.items():
+            if int(asn[2:]) in systems:
+                return label, "本地 ASN 参考"
+    if main:
+        return main, "单一来源"
+    return "未知", "信息不一致" if votes else "证据不足"
+
+
+CATEGORIES = (("threat", "威胁库", 90), ("anonymous", "匿名网络", 65),
+              ("reputation", "第三方声誉", 80), ("network", "网络类型", 25),
+              ("behavior", "攻击行为", 35))
+RISK_BANDS = ("较低", "低", "中", "高")
+
+
+def rating(n):
+    return 0 if n <= 15 else 1 if n <= 39 else 2 if n <= 69 else 3
+
+
+def assessment(services, lists, net, base=()):
+    # A local, documented model. Never sum duplicate reports from one category.
+    evidence = {key: {} for key, _, _ in CATEGORIES}
+    known = set()
+
+    def mark(group, points, label):
+        known.add(group)
+        if points:
+            evidence[group][label] = max(evidence[group].get(label, 0), points)
+
+    for row in lists:
+        if row["hit"] is None:
+            continue
+        if row["id"] == "tor":
+            mark("anonymous", 65 if row["hit"] else 0, "Tor 出口名单")
+        else:
+            weight = {"drop4": 90, "drop6": 90, "asndrop": 90, "et": 85, "cins": 75, "blocklist": 70}
+            mark("threat", weight[row["id"]] if row["hit"] else 0, row["name"])
+    for check in [*base, *services]:
+        flags = check.get("flags", {})
+        for k, pts, label in (("is_tor", 65, "Tor"), ("is_proxy", 50, "代理"), ("is_vpn", 45, "VPN")):
+            if flags.get(k) is not None:
+                mark("anonymous", pts if flags[k] else 0, label)
+        if flags.get("is_anonymous", False) and not any(flags.get(k) for k in ("is_tor", "is_proxy", "is_vpn")):
+            mark("anonymous", 45, "匿名出口")
+        for name, label in (("is_abuse", "滥用源"), ("is_compromised", "失陷标记")):
+            if flags.get(name) is not None:
+                mark("behavior", 25 if flags[name] else 0, label)
+        if flags.get("is_datacenter") is not None:
+            mark("network", 25 if flags["is_datacenter"] else 0, "数据中心 / 托管")
+        if flags.get("is_bot") is True:
+            mark("network", 8, "自动化流量标记")
+        kind = check.get("id")
+        n = check.get("score")
+        if kind == "abuse" and n is not None:
+            mark("reputation", 80 if n >= 75 else int(n), "AbuseIPDB %g" % n)
+        if kind == "proxycheck" and n is not None:
+            mark("reputation", min(80, int(n)), "proxycheck %g" % n)
+        if kind == "vt" and check.get("votes"):
+            votes = check["votes"]
+            bad, suspect = votes["malicious"], votes.get("suspicious") or 0
+            mark("reputation", 80 if bad >= 3 else (50 if bad == 2 else 25 if bad else 0),
+                 "VirusTotal %d 个恶意" % bad)
+            if suspect:
+                mark("reputation", min(30, 10 * suspect), "VirusTotal %d 个可疑" % suspect)
+        if kind == "crowd":
+            rep = check.get("reputation")
+            if rep in ("safe", "benign", "suspicious", "malicious"):
+                mark("reputation", {"malicious": 80, "suspicious": 45}.get(rep, 0), "CrowdSec " + rep)
+            for behavior in check.get("behaviors", []):
+                mark("behavior", 35 if behavior in ("扫描", "暴力尝试") else 25, behavior)
+    if net != "未知":
+        weight = {"托管": 25, "数据中心": 25, "CDN": 12, "公共 DNS": 12, "骨干网": 12, "搜索引擎": 8}
+        mark("network", weight.get(net, 0), net)
+    parts = []
+    for key, label, limit in CATEGORIES:
+        matches = sorted(evidence[key].items(), key=lambda pair: (-pair[1], pair[0]))
+        points = max(evidence[key].values(), default=0) if key in known else None
+        parts.append(dict(id=key, label=label, cap=limit, points=points,
+                          evidence=[{"reason": name, "weight": weight} for name, weight in matches]))
+    values = [x["points"] for x in parts if x["points"] is not None]
+    available = sum(x.get("state") == "ok" for x in services if x.get("id") != "freegeo")
+    checked = sum(x["hit"] is not None for x in lists)
+    limited = available < 4 or checked < 4 or len(values) < 3
+    total = None
+    if values and (max(values) or (available >= 2 and checked >= 3 and len(values) >= 3)):
+        peak = max(values)
+        total = min(100, peak + (sum(values) - peak + 5) // 10)
+    return dict(score=total, rating=RISK_BANDS[rating(total)] if total is not None else "证据不足",
+                limited=limited, sources_used=available, lists_checked=checked,
+                matches=sum(x["hit"] is True for x in lists), categories=parts, model="signal-max-v1")
+
+
+def intel_session(address, tag, opt, base, snapshot, fetch, share, directory):
+    # One independent assessment per observed address. A split route never
+    # submits multiple learned addresses to third parties.
+    sources = []
+    stopped = False
+
+    def lookup(name):
+        return lookup_intel(name, address, opt, fetch, share)
+
+    if tag != "A" and not opt.ip:
+        sources = [intel_stub(k, "disabled") for k in INTEL_NAMES]
+    else:
+        for name, value, err in request_group(list(INTEL_NAMES), lookup, opt, "声誉情报"):
+            if err:
+                stopped = True
+                value = intel_stub(name, "transport")
+            sources.append(value)
+            if stopped:
+                break
+    sources.extend(intel_stub(k, "disabled") for k in list(INTEL_NAMES)[len(sources):])
+    trusted = [s for s in sources if s["state"] in ("ok", "partial")]
+    all_checks = [*base, *trusted]
+    asns = [s["asn"] for s in all_checks if s.get("asn")]
+    asn = opt.asn or majority(asns)
+    country = majority([s["country_code"] for s in all_checks if s.get("country_code")])
+    net, basis = classify_network(address, asn, all_checks)
+    keys = [k for k in FEEDS if k not in snapshot and k != ("drop6" if address.version == 4 else "drop4")]
+
+    def load(name):
+        return get_feed(name, opt, fetch, directory)
+
+    if not stopped:
+        for key, value, err in request_group(keys, load, opt, "本地名单"):
+            if err:
+                stopped = True
+                snapshot[key] = {"state": "error"}
+                break
+            snapshot[key] = value
+    entries = list_results(address, asn, snapshot)
+    rating_info = assessment(sources, entries, net, base)
+    return {"ip": str(address) if opt.full_ip else mask(address), "version": address.version, "exit_id": tag,
+            "asn": asn, "asn_input": bool(opt.asn), "asn_conflict": len(set(asns)) > 1,
+            "country_code": country, "network": net, "network_basis": basis, "submitted": share,
+            "sources": sources, "lists": entries, "summary": rating_info, "stopped": stopped}
+
+
+def add_intelligence(report, row, addresses, opt, snapshot, fetch, directory):
+    row["intel"] = []
+    for i, address in enumerate(addresses):
+        tag = chr(65 + i)
+        checks = [v for v in row["checks"] if v.get("exit_id") == tag]
+        share = bool(opt.share_ip and len(addresses) == 1)
+        bundle = intel_session(address, tag, opt, checks, snapshot, fetch, share, directory)
+        row["intel"].append(bundle)
+        if bundle["stopped"]:
+            report.update(stopped=True, complete=False)
+            break
+        if any(r["state"] in ("invalid", "transport", "quota", "denied", "unavailable", "redirect", "mismatch")
+               for r in bundle["sources"]):
+            report["complete"] = False
+        if any(r["state"] not in ("cache", "fresh", "unsupported", "no_asn") for r in bundle["lists"]):
+            report["complete"] = False
+
+
+def inspect_target(opt, fetch, directory):
+    report = {"version": VERSION, "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "route": "offline" if opt.offline else opt.route.url.split(":")[0] if opt.route else "direct",
+              "full": False, "masked": not opt.full_ip, "complete": True, "target_lookup": True,
+              "demo": False, "results": []}
+    row = {"requested_family": opt.ip.version, "checks": [], "sites": [],
+           "region": "none", "same_egress": None}
+    report["results"].append(row)
+    add_intelligence(report, row, [opt.ip], opt, {}, fetch, directory)
+    result = row["intel"][0]
+    row["country_code"] = result["country_code"]
+    row["checks"] = [{k: result[k] for k in ("ip", "version", "exit_id", "asn", "country_code")}]
+    return report
+
+
+def add_demo_intel(row):
+    services = [intel_stub(k, "ok") for k in INTEL_NAMES]
+    for service in services:
+        service.update(country_code="CA", asn="AS64512")
+    by_name = {s["id"]: s for s in services}
+    for name, city in (("technik", "Toronto"), ("ipapi", "Toronto"), ("freegeo", "Mississauga"), ("proxycheck", "Toronto")):
+        by_name[name].update(region="Ontario", city=city)
+    by_name["technik"]["flags"] = {"is_proxy": False, "is_datacenter": False}
+    by_name["ipapi"]["flags"] = {"is_proxy": False, "is_tor": False, "is_vpn": False,
+                                   "is_datacenter": False, "is_abuse": False}
+    by_name["proxycheck"].update(score=22, confidence=78, flags={"is_proxy": False, "is_tor": False, "is_vpn": False})
+    by_name["abuse"].update(score=6, reports_90d=2, reporters=2)
+    by_name["vt"].update(votes={"malicious": 0, "suspicious": 1, "harmless": 61, "undetected": 32, "timeout": 0})
+    by_name["crowd"].update(reputation="neutral", behaviors=[])
+    entries = [dict(id=key, name=LIST_NAMES[key], hit=False, state="cache", records=None, fetched=None)
+               for key in LIST_NAMES if key != "drop6"]
+    for entry, count in zip(entries, (1680, 480, 1900, 15000, 21000, 1400)):
+        entry["records"] = count
+    row["intel"] = [dict(ip="192.0.*.*", version=4, exit_id="A", country_code="CA", asn="AS64512",
+                         asn_input=False, asn_conflict=False, network="未知", network_basis="来源有分歧",
+                         submitted=False, sources=services, lists=entries, stopped=False,
+                         summary=assessment(services, entries, "未知", row["checks"]))]
+
+
+def collect(opt, fetch=request, cache=None):
+    snapshot = {}
+    directory = Path(cache) if cache is not None else feed_cache() if opt.intel else None
+    if opt.ip:
+        return inspect_target(opt, fetch, directory)
     report = {"version": VERSION, "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
               "route": opt.route.url.split(":")[0] if opt.route else "direct", "full": opt.full,
               "masked": not opt.full_ip, "complete": True, "results": [], "demo": False}
@@ -996,6 +1748,10 @@ def collect(opt, fetch=request):
         row["country_code"] = country
         # Mixed destinations could be split routing; do not infer a target region.
         row["region"] = resolve_region(opt, country if len(addresses) == 1 else None)
+        if opt.intel:
+            add_intelligence(report, row, addresses, opt, snapshot, fetch, directory)
+            if report.get("stopped"):
+                return report
         extra = regional_sites(row["region"], opt.sites)
         targets = opt.sites + extra
 
@@ -1048,6 +1804,7 @@ def demo_report():
                               country_code=country, country_source=origin if country else None,
                               method="直连", elapsed_ms=74 + i * 19, status="合成示例"))
     row = dict(requested_family=4, checks=db, same_egress=True, sites=sites, region="us", country_code="CA")
+    add_demo_intel(row)
     return dict(version=VERSION, time_utc="DEMO", route="demo", masked=True, complete=True, full=True, demo=True, results=[row])
 
 
@@ -1102,6 +1859,131 @@ def chunks(items, size):
         yield items[pos:pos + size]
 
 
+LIST_STATES = {"cache": "本地缓存", "fresh": "已更新", "stale": "已过期", "unsupported": "未覆盖",
+               "missing": "无缓存", "no_asn": "缺 ASN", "invalid": "数据异常", "cache_error": "缓存失败",
+               "cooldown": "待重试", "error": "更新失败"}
+RISK_TONES = ("green", "teal", "amber", "red")
+
+
+def risk_tone(info):
+    if info["score"] is None:
+        return "muted"
+    if info["limited"] and info["score"] < 40:
+        return "amber"
+    return RISK_TONES[rating(info["score"])]
+
+
+def verdict(info):
+    if info["score"] is None:
+        return "证据不足"
+    return info["rating"] + "风险" + (" · 有限" if info["limited"] else "")
+
+
+def list_state(record):
+    if record["hit"] is True:
+        return "命中", "amber" if record["id"] == "tor" else "red"
+    if record["hit"] is False:
+        return "未命中", "green"
+    return LIST_STATES.get(record["state"], "未知"), "muted"
+
+
+def signal_text(category):
+    if category["points"] is None:
+        return "暂无数据"
+    if not category["evidence"]:
+        return "已查项无加分"
+    return "、".join(v["reason"] for v in category["evidence"])
+
+
+def brief_reputation(service):
+    if service["state"] not in ("ok", "partial"):
+        return field(None)
+    if service["id"] == "vt":
+        n = service["votes"]["malicious"]
+        return field(str(n) + " 恶意", "red" if n >= 3 else "amber" if n else "green")
+    if service["id"] == "crowd":
+        word = service.get("reputation")
+        value = {"safe": "安全", "benign": "正常", "suspicious": "可疑", "malicious": "恶意",
+                 "known": "已知", "neutral": "中性", "unknown": "未知"}.get(word)
+        return field(value, {"malicious": "red", "suspicious": "amber", "safe": "green"}.get(word, "muted"))
+    risk = service["score"]
+    return field("%g" % risk, RISK_TONES[rating(risk)]) if risk is not None else field(None)
+
+
+def reputation_details(entries):
+    for entry in entries:
+        if entry["state"] != "ok":
+            continue
+        if entry["id"] == "abuse":
+            n = entry.get("reports_90d")
+            unique = entry.get("reporters")
+            yield "AbuseIPDB    近 90 天举报 %s 次  ·  独立举报者 %s" % (
+                n if n is not None else "未知", unique if unique is not None else "未知")
+        if entry["id"] == "vt":
+            votes = entry["votes"]
+            yield "VirusTotal    " + "  /  ".join("%s %s" % (title, votes[k] if votes[k] is not None else "—")
+                for k, title in (("malicious", "恶意"), ("suspicious", "可疑"), ("harmless", "无害"),
+                                 ("undetected", "未判定")))
+        if entry["id"] == "crowd" and entry.get("behaviors"):
+            yield "CrowdSec    " + "、".join(entry["behaviors"])
+
+
+def intel_layout(bundle, columns, put, matrix, note, mixed):
+    scorecard = bundle["summary"]
+    tag = " · 出口 " + bundle["exit_id"] if mixed else ""
+    put("section", "", "综合风险" + tag, bundle["network"] + "  /  " + bundle["network_basis"])
+    put("summary", scorecard)
+    if bundle.get("asn_conflict"):
+        note("ASN 来源存在分歧。无多数结论时不做 ASN-DROP 判定。", "amber")
+    if bundle.get("asn_input"):
+        note("ASN 由本次查询手动提供。", "link")
+    if scorecard["limited"]:
+        note("覆盖有限，分数只反映已取得的信号。缺少数据不能证明安全。", "amber")
+    else:
+        note("本地评估取最高分类分，加其余分类分之和的 10%，上限 100。")
+    online = any(service["state"] != "offline" for service in bundle["sources"])
+    if online:
+        entries = [service for service in bundle["sources"] if service["id"] != "freegeo"]
+        put("section", "", "声誉与网络信号" + tag, "已授权地址查询" if bundle["submitted"] else "出口自查")
+        short = {} if columns >= 7 else {"technik": "Technik", "proxycheck": "ProxyChk", "abuse": "AbuseIP", "vt": "VT"}
+        for part in chunks(entries, columns):
+            matrix("情报源", [field(short.get(x["id"], x["name"]), "fg") for x in part])
+            matrix("状态", [chip(BAD_SOURCE[x["state"]], {"ok": "green", "partial": "link", "missing_key": "muted",
+                             "needs_ip": "muted", "disabled": "muted"}.get(x["state"], "amber")) for x in part])
+            matrix("声誉", [brief_reputation(x) for x in part])
+            for k in ("is_vpn", "is_proxy", "is_tor", "is_datacenter", "is_abuse"):
+                matrix(FLAGS[k], [flag_cell(x["flags"].get(k)) for x in part])
+            put("gap")
+        for text in reputation_details(entries):
+            note(text, "link")
+        for entry in bundle["sources"]:
+            if entry.get("curl_code"):
+                note("%s   连接失败（curl %d）" % (entry["name"], entry["curl_code"]), "amber")
+        if any(x["state"] == "missing_key" for x in entries):
+            note("无密钥表示接口未调用。精简数据与缺失字段均不视为否。")
+    put("section", "", "本地名单" + tag, "已核对 %d / 6  ·  命中 %d" %
+        (scorecard["lists_checked"], scorecard["matches"]))
+    for part in chunks(bundle["lists"], min(3, columns)):
+        matrix("名单", [field(x["name"], "fg") for x in part])
+        matrix("结果", [chip(*list_state(x)) for x in part])
+        matrix("记录数", [field(("{:,}".format(x["records"]) if x["records"] is not None else None), "muted") for x in part])
+        put("gap")
+    if any(x["id"] == "tor" and x["hit"] for x in bundle["lists"]):
+        note("Tor 出口表示匿名网络信号，不能单独证明存在恶意行为。")
+    locations = [x for x in bundle["sources"] if x["state"] in ("ok", "partial")
+                 and x["id"] in ("technik", "ipapi", "freegeo", "proxycheck")]
+    if locations:
+        put("section", "", "地理位置对照" + tag, "IP 数据库估算")
+        for part in chunks(locations, max(1, min(4, (columns + 1) // 2))):
+            matrix("来源", [field(x["name"], "fg") for x in part])
+            matrix("国家地区", [region_cell(x.get("country_code")) if x.get("country_code")
+                                  else field(x.get("country"), "link") for x in part])
+            matrix("省州", [field(x.get("region")) for x in part])
+            matrix("城市", [field(x.get("city")) for x in part])
+            matrix("ASN", [field(x.get("asn"), "teal") for x in part])
+            put("gap")
+
+
 def layout(report, columns=7):
     rows = []
 
@@ -1122,23 +2004,33 @@ def layout(report, columns=7):
         mixed = row.get("same_egress") is False
         fam = row.get("requested_family", "auto")
         family = "IPv%d" % fam if fam != "auto" else "自动"
-        route = {"direct": "直连", "demo": "离线演示"}.get(report["route"], "代理")
-        put("section", "01", "出口信息", route + "  /  " + family)
+        route = {"direct": "直连", "demo": "离线演示", "offline": "离线"}.get(report["route"], "代理")
+        put("section", "01", "指定 IP 查询" if report.get("target_lookup") else "出口信息", route + "  /  " + family)
         if mixed:
             note("各库看到的出口不同，请按出口编号分别阅读。", "amber")
         for letter, item in sorted(exits.items()):
             subset = [v for v in valid if v["exit_id"] == letter]
             country = majority([v["country_code"] for v in subset if v.get("country_code")])
             asn = majority([v["asn"] for v in subset if v.get("asn")])
-            put("identity", ("出口 " + letter) if mixed else "出口地址", item["ip"],
+            if report.get("target_lookup"):
+                total = row["intel"][0]["summary"]
+                count = "%s / 6" % total["lists_checked"] if report["route"] == "offline" else "%s / 6" % total["sources_used"]
+            else:
+                count = "%d / %d" % (len(subset), len(checks))
+            label = "查询地址" if report.get("target_lookup") else ("出口 " + letter) if mixed else "出口地址"
+            put("identity", label, item["ip"],
                 "IPv%d" % item["version"], country or "未知", asn or "未知",
-                "%d / %d" % (len(subset), len(checks)))
+                count)
         if not valid:
             note("未取得有效的公网地址。", "red")
+        if mixed and row.get("intel"):
+            note("存在多个出口，仅核对首个出口的额外自查信号；其余出口仅做本地匹配。", "amber")
         for item in checks:
             if "error" in item:
                 note(item["provider"] + "   " + item["error"], "amber")
-        if valid and not (len(checks) == 1 and valid[0]["provider"] == "ipify"):
+        for bundle in row.get("intel", []):
+            intel_layout(bundle, columns, put, matrix, note, mixed)
+        if valid and not report.get("target_lookup") and not (len(checks) == 1 and valid[0]["provider"] == "ipify"):
             put("section", "02", "IP 类型属性", "%d 个数据源" % len(checks))
             for part in chunks(checks, columns):
                 matrix("数据库", [field(x["provider"], "fg") for x in part])
@@ -1209,6 +2101,11 @@ def layout(report, columns=7):
         note("代理模式已停止，未改用直连。", "red")
     elif not report["complete"]:
         note("部分项目未完成，缺失结果不参与判断。", "amber")
+    sequence = 0
+    for index, data in enumerate(rows):
+        if data[0] == "section":
+            sequence = 1 if data[2] in ("出口信息", "指定 IP 查询") else sequence + 1
+            rows[index] = ("section", "%02d" % sequence, data[2], data[3])
     return rows
 
 
@@ -1303,9 +2200,21 @@ def render(report, color=False, cols=94):
             size = max(10, (cols - name_w) // len(values))
             line = paint(fit(title, name_w), "link")
             for text, tone in values:
+                if title == "情报源" and width(text) > size - 2:
+                    text = {"TechnikNews": "Technik", "proxycheck": "ProxyChk", "VirusTotal": "VT",
+                            "AbuseIPDB": "AbuseIP"}.get(text, text)
                 label = fit(text, size - 2, True)
                 line += " " + paint(label, tone, tone.startswith("@")) + " "
             lines.append(line)
+        elif kind == "summary":
+            info = args[0]
+            score_value = info["score"]
+            value = str(score_value) if score_value is not None else "—"
+            lines.append(paint(fit("评分  " + value + "/100  " + verdict(info), cols).rstrip(), risk_tone(info), True))
+            for item in info["categories"]:
+                points = "—" if item["points"] is None else str(item["points"])
+                lines.append(paint(fit(item["label"], 10), "link") + paint(points.rjust(3) + "/" + str(item["cap"]), "fg"))
+                lines.extend(paint("  " + line, "muted") for line in wrap(signal_text(item), cols - 2))
         elif kind == "scale":
             if track >= 30:
                 marks = [round(track * x / 100) for x in BANDS]
@@ -1392,7 +2301,7 @@ def svg_report(report):
             label, address, family, cc, asn, count = args
             rect(left, y, right - left, 78, "#15243a", 9)
             x_values = ((60, label + " · " + family, address), (512, "国家或地区", cc),
-                        (710, "自治系统", asn), (934, "数据源", count))
+                        (710, "自治系统", asn), (934, "名单覆盖" if report["route"] == "offline" else "数据源", count))
             for x, name, value in x_values:
                 if x != 60:
                     rect(x - 25, y + 15, 1, 48, TONE["line"])
@@ -1420,8 +2329,31 @@ def svg_report(report):
                     pill(x - w / 2, y + 3, w, label, tone[1:])
                 else:
                     px = 17 if tone in ("muted", "faint") else 18
-                    text(x, y + 23, label, tone, px, title in ("数据库", "服务商"), "middle")
+                    text(x, y + 23, fit(label, int((step - 12) / (px * 0.62))).rstrip(), tone, px, title in ("数据库", "服务商", "名单", "情报源"), "middle")
             y += 33
+        elif kind == "summary":
+            info = args[0]
+            tint = risk_tone(info)
+            rect(left, y, 212, 193, "#152840", 10)
+            rect(left + 14, y + 13, 4, 166, TONE[tint], 2)
+            text(150, y + 34, "综合风险分", "muted", 16, True, "middle")
+            text(150, y + 98, str(info["score"]) if info["score"] is not None else "—", tint, 57, True, "middle")
+            pill(72, y + 114, 156, verdict(info), tint, 29)
+            text(150, y + 172, "名单命中  %d / %d" % (info["matches"], info["lists_checked"]),
+                 "muted", 15, False, "middle")
+            for i, c in enumerate(info["categories"]):
+                top = y + i * 39
+                if not i % 2:
+                    rect(270, top, right - 270, 36, "#142238", 5)
+                text(287, top + 25, c["label"], "link", 17, True)
+                rect(395, top + 14, 221, 8, "#2b405b", 4)
+                n = c["points"]
+                tone = (RISK_TONES[rating(n)] if n < 25 else "amber" if n < 55 else "orange" if n < 70 else "red") if n is not None else "muted"
+                if n:
+                    rect(395, top + 14, 221 * n / c["cap"], 8, TONE[tone], 4)
+                text(678, top + 25, "%s / %d" % (str(n) if n is not None else "—", c["cap"]), tone, 17, True, "middle")
+                text(740, top + 24, fit(signal_text(c), 36).rstrip(), "muted", 16)
+            y += 200
         elif kind == "scale":
             text(left, y + 21, "风险分段", "link", 18)
             for i, title in enumerate(GRADES):
@@ -1469,6 +2401,44 @@ def svg_report(report):
     return root + "\n" + "\n".join(parts) + "\n</g></svg>\n"
 
 
+def intel_html(bundle):
+    def cells(row):
+        return "<tr>" + "".join("<td>" + html.escape(str(x)) + "</td>" for x in row) + "</tr>"
+
+    def table(labels, rows):
+        head = "".join("<th>" + html.escape(x) + "</th>" for x in labels)
+        return "<table><thead><tr>" + head + "</tr></thead><tbody>" + "".join(cells(r) for r in rows) + "</tbody></table>"
+
+    result = bundle["summary"]
+    evidence = []
+    for row in result["categories"]:
+        detail = "、".join(v["reason"] + " +" + str(v["weight"]) for v in row["evidence"])
+        evidence.append([row["label"], str(row["points"]) if row["points"] is not None else "—",
+                         row["cap"], detail or signal_text(row)])
+    sources = []
+    for item in bundle["sources"]:
+        place = " / ".join(x for x in (item.get("country_code") or item.get("country"), item.get("region"),
+                                      item.get("city")) if x) or "—"
+        note = " · ".join(reputation_details([item])) or brief_reputation(item)[0]
+        if item.get("curl_code"):
+            note = "curl %d" % item["curl_code"]
+        sources.append([item["name"], BAD_SOURCE[item["state"]], item.get("http", "—"),
+                        place, item["asn"] or "—", note])
+    lists = []
+    for item in bundle["lists"]:
+        ts = item["fetched"]
+        stamp = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M") if ts else "—"
+        lists.append([item["name"], list_state(item)[0], LIST_STATES.get(item["state"], "未知"), stamp])
+    title = "综合风险与名单依据 · " + bundle["ip"]
+    return ("<details><summary>" + html.escape(title) + "</summary>"
+            + "<p>每类只取最高项。总分为最高一类加其余分类分总和的 10%，四舍五入，上限 100。"
+            "分档为 0–15 较低、16–39 低、40–69 中、70–100 高。评分是本地模型，不是恶意概率。</p>"
+            + table(["类别", "分数", "上限", "已知信号"], evidence)
+            + table(["来源", "状态", "HTTP", "估计位置", "ASN", "声誉依据"], sources)
+            + table(["名单", "结果", "状态", "下载时间 UTC"], lists)
+            + "</details>")
+
+
 def html_report(report):
     out = ['<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
            '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -1477,10 +2447,12 @@ def html_report(report):
            '<style>body{background:#08111e;color:#eef5ff;margin:0 auto;padding:16px;max-width:1120px;font:16px/1.6 system-ui}'
            'svg{max-width:100%;height:auto;display:block;border-radius:12px}summary{cursor:pointer;color:#55dfce;padding:16px 0}'
            'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-bottom:1px solid #2b3d58}'
-           'th{color:#88c9f5}main{overflow:auto} @media(max-width:680px){svg{min-width:780px}}'
+           'th{color:#88c9f5}main,details{overflow:auto} @media(max-width:680px){svg{min-width:780px}}'
            '@media print{body{padding:0}svg{min-width:0;max-height:95vh;print-color-adjust:exact}}</style>',
            '<body><main>', svg_report(report), '</main>']
     for row in report["results"]:
+        for bundle in row.get("intel", []):
+            out.append(intel_html(bundle))
         if not row["sites"]:
             continue
         out.append('<details><summary>查看检测依据与响应时间</summary><table><thead><tr>'
@@ -1583,6 +2555,10 @@ def self_test():
     opt = options(["-x", proxy.url, "--sites", "ai", "--provider", "both"])
     report = collect(opt, fixture)
     checks.append(not report["complete"] and calls == [(SOURCES["ipquery"][1], False, proxy)])
+    checks.extend([len(LIST_NAMES) == 7, len(INTEL_NAMES) == 7,
+                   assessment([], [{"hit": True, "id": "drop4", "name": "test"}], "未知")["score"] == 90,
+                   assessment([], [], "未知")["score"] is None,
+                   parse_feed("tor", b"192.0.2.1\n")["count"] == 1])
     if not all(checks):
         raise Failure("自检未通过。")
     print("离线自检通过，未发起网络请求。")
@@ -1596,10 +2572,13 @@ def interactive():
     print("  3   指定代理 · 七库和服务检测")
     print("  4   查看网络请求清单（离线）")
     print("  5   运行自检（离线）")
+    print("  6   增强检测 · 当前出口、风险与本地名单")
+    print("  7   指定公网 IP · 直连查询情报服务")
+    print("  8   离线 · 查询已有名单")
     print("  0   退出\n")
     print("  联网检测时目标服务能看到连接出口。报告默认掩码。")
     try:
-        choice = input("  选择 [0–5]，回车退出  ").strip()
+        choice = input("  选择 [0–8]，回车退出  ").strip()
         if choice in ("", "0"):
             return 0
         if choice == "1":
@@ -1614,6 +2593,13 @@ def interactive():
             return main(["--preview", "--full"])
         elif choice == "5":
             return main(["--self-test"])
+        elif choice == "6":
+            args = ["--direct", "--intel", "--full"]
+        elif choice in ("7", "8"):
+            if choice == "7":
+                print("  仅将指定 IP 提交给固定情报服务，不会连接到该地址。")
+            addr = input("  公网 IPv4 或 IPv6  ").strip()
+            args = ["--direct" if choice == "7" else "--offline", "--ip", addr]
         else:
             raise UserError("未选择有效项目。")
         if input("  在浏览器打开本地深色报告？[Y/n]  ").strip().lower() not in ("n", "no"):
@@ -1639,12 +2625,18 @@ def main(args=None):
     if opt.demo:
         report = demo_report()
     else:
-        check_curl()
+        if not opt.offline:
+            check_curl()
         if sys.stderr.isatty():
             names = [SOURCES[p][0] for p in opt.providers]
-            print("%s  ·  %s  ·  服务方可看到出口 IP。正在检测…" %
-                  (route_title(opt), " / ".join(names)), file=sys.stderr)
-        opt.show_progress = sys.stderr.isatty() and not opt.json and opt.full
+            if opt.offline:
+                print("仅检查本地名单，未联网。", file=sys.stderr)
+            elif opt.share_ip:
+                print("将完整地址提交至已启用的情报接口。名单在本地匹配。", file=sys.stderr)
+            else:
+                print("%s  ·  %s  ·  服务方可看到出口 IP。" % (route_title(opt), " / ".join(names)),
+                      file=sys.stderr)
+        opt.show_progress = sys.stderr.isatty() and not opt.json and (opt.full or opt.intel)
         try:
             report = collect(opt)
         finally:

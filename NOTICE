@@ -28,3 +28,8 @@ SHA-256 52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964
 
 Version 1.2.0 adds a local HTML viewer, dark terminal output, grouped
 diagnostics and a PowerShell bootstrap with pinned payload checks.
+
+Version 1.3.0 (2026-12-29) adds public-address lookups, reputation providers,
+local list matching, source comparison and an independent scoring model.
+Feature reference: https://www.randaddress.com/zh/ip-checker/
+No RandAddress code, credentials, feed data or private API is distributed.

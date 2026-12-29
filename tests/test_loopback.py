@@ -144,6 +144,37 @@ class CurlLoopback(unittest.TestCase):
         for marker in ("discard", "1.1.1.1", "127.0.0.1"):
             self.assertNotIn(marker, output)
 
+    def test_reputation_key_is_private_and_host_specific(self):
+        # Local TLS terminates here. Use a test value, never a real key.
+        test_key = "fixture-value-only"
+        self.app.INTEL_BASE["abuse"] = "https://check.invalid/api/v2/check"
+        self.app.INTEL_BASE["technik"] = "https://site.invalid/ipgeo/"
+        route = self.app.proxy_url("http://127.0.0.1:%d" % self.port)
+        with patch.dict(os.environ, {"IPSAFE_ABUSEIPDB_KEY": test_key}):
+            for provider in ["abuse", "technik"]:
+                query = self.app.IntelQuery(provider, "1.1.1.1")
+                response = self.app.request(query, "intel", None, route)
+                self.assertEqual(response[0], 200)
+        self.assertEqual(self.server.events, [
+            "CONNECT check.invalid:443 HTTP/1.1",
+            "GET /api/v2/check?ipAddress=1.1.1.1&maxAgeInDays=90 HTTP/1.1",
+            "CONNECT site.invalid:443 HTTP/1.1", "GET /ipgeo/1.1.1.1 HTTP/1.1"])
+        self.assertIn(b"key: fixture-value-only", self.server.headers[0])
+        self.assertNotIn(test_key.encode(), self.server.headers[1])
+        self.assertNotIn(test_key, str(self.server.events))
+
+    def test_feed_never_includes_target_and_no_second_fetch(self):
+        self.app.FEEDS["tor"] = "https://site.invalid/torlist"
+        self.server.data = b"192.0.2.1\n"
+        options = self.app.options(["-x", "http://127.0.0.1:%d" % self.port, "--ip", "1.1.1.1"])
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d) / "feeds"
+            a = self.app.get_feed("tor", options, self.app.request, directory)
+            b = self.app.get_feed("tor", options, self.app.request, directory)
+            self.assertEqual((a["state"], b["state"]), ("fresh", "cache"))
+        self.assertEqual(self.server.events, ["CONNECT site.invalid:443 HTTP/1.1", "GET /torlist HTTP/1.1"])
+        self.assertNotIn(b"1.1.1.1", self.server.headers[0])
+
     def test_full_get_checks_headers_without_replaying_ip(self):
         self.app.EDGES = {}
         self.app.PAGES = {}
