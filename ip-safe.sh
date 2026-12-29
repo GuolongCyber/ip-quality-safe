@@ -12,6 +12,8 @@ if [ ! -x /usr/bin/python3 ]; then
 fi
 exec /usr/bin/python3 -I -S -B -X utf8 - "$@" <<'IPSAFE_PY'
 import argparse
+import base64
+import hashlib
 import html
 import shutil
 import unicodedata
@@ -31,7 +33,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def transport_runtime():
@@ -262,7 +264,7 @@ HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
   ./ip-safe.sh --self-test                    离线自检
 
 联网时必须选择 --direct 或 -x。忽略环境代理和 .curlrc，代理失败不会改走直连。
-服务方能看到连接出口。报告默认掩码，省略城市、坐标、代理地址和原始响应。
+服务方能看到连接出口。报告默认掩码，仅增强报告显示城市估计，不展示坐标、代理地址或原始响应。
 
   --intel                      对照风险信号、地区、ASN 和六类本地名单
   --share-ip                   允许把检测到的单一出口 IP 提交到固定情报接口
@@ -275,7 +277,8 @@ HELP = """IP Quality Safe  {version}     ·     本地出口 IP 检测
   --sites ai,media,web         选择分组或站点。none 关闭全局组
   --sites chatgpt,netflix      选择单项。未开 --full 时只发 HEAD
   -R, --region REGION          auto、none、us、jp、gb、tw、hk、sg、kr、au、eu、cn
-  --open                       本机打开深色 HTML 报告，默认写入系统临时目录\n  --color auto|always|never    默认按终端自动着色，兼容 NO_COLOR
+  --open                       打开一屏总览，点击报告即可复制 PNG 图片
+  --color auto|always|never    默认按终端自动着色，兼容 NO_COLOR
   -f, --full-ip                在本机报告中显示完整 IP
   -j, --json                   以 JSON 输出
   -o, --output FILE            新建 .svg、.html、.json 或 .txt，仅本地保存
@@ -2439,31 +2442,766 @@ def intel_html(bundle):
             + "</details>")
 
 
-def html_report(report):
-    out = ['<!doctype html><html lang="zh-CN"><meta charset="utf-8">',
-           '<meta name="viewport" content="width=device-width, initial-scale=1">',
-           '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'">',
-           '<title>IP 质量检测 · 本地报告</title>',
-           '<style>body{background:#08111e;color:#eef5ff;margin:0 auto;padding:16px;max-width:1120px;font:16px/1.6 system-ui}'
-           'svg{max-width:100%;height:auto;display:block;border-radius:12px}summary{cursor:pointer;color:#55dfce;padding:16px 0}'
-           'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-bottom:1px solid #2b3d58}'
-           'th{color:#88c9f5}main,details{overflow:auto} @media(max-width:680px){svg{min-width:780px}}'
-           '@media print{body{padding:0}svg{min-width:0;max-height:95vh;print-color-adjust:exact}}</style>',
-           '<body><main>', svg_report(report), '</main>']
+# Each overview is a self-contained vector scene. The same scene supplies the
+# on-screen dashboard, the PNG download and the clipboard, without a server.
+class Board:
+    ink = {"white": "#f2f7ff", "dim": "#9baec5", "quiet": "#8299b4", "stroke": "#263951",
+           "surface": "#121f32", "inset": "#19293e", "paper": "#0b1525", "blue": "#8ac4ff",
+           **TONE}
+    face = "Inter,system-ui,-apple-system,Segoe UI,PingFang SC,Microsoft YaHei,sans-serif"
+    mono = "SFMono-Regular,Menlo,Consolas,monospace"
+
+    def __init__(self, w):
+        self.w = w
+        self.nodes = []
+
+    def box(self, x, y, w, h, tone, radius=0, border=False, alpha=1):
+        edge = ' stroke="#263951"' if border else ""
+        self.nodes.append('<rect x="%g" y="%g" width="%g" height="%g" rx="%g" fill="%s" opacity="%g"%s/>' %
+                          (x, y, max(0, w), h, radius, self.ink[tone], alpha, edge))
+
+    def text(self, x, y, value, tone="fg", size=17, weight=500, anchor="start", numeric=False, limit=None):
+        label = str(value)
+        original = label
+        if limit:
+            label = fit(label, limit).rstrip()
+        title = "<title>" + html.escape(original) + "</title>" if label != original else ""
+        self.nodes.append('<text x="%g" y="%g" fill="%s" font-family="%s" font-size="%g" font-weight="%s" '
+                          'text-anchor="%s">%s%s</text>' % (x, y, self.ink[tone], self.mono if numeric else self.face,
+                                                          size, weight, anchor, title, html.escape(label)))
+
+    def dot(self, x, y, tone, radius=4):
+        self.nodes.append('<circle cx="%g" cy="%g" r="%g" fill="%s"/>' % (x, y, radius, self.ink[tone]))
+
+    def badge(self, x, y, w, value, tone):
+        self.box(x, y, w, 27, tone, 6, alpha=0.13)
+        self.text(x + w / 2, y + 19, value, tone, 15.5, 650, "middle")
+
+    def panel(self, x, y, title, hint=None, w=488, h=268):
+        self.box(x, y, w, h, "surface", 15, True)
+        self.text(x + 21, y + 33, title, "white", 20, 680)
+        if hint:
+            self.text(x + w - 21, y + 32, hint, "dim", 15, 500, "end", limit=34)
+
+    def finish(self, h):
+        return ('<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="IP 检测总览" width="%d" height="%d" '
+                'viewBox="0 0 %d %d"><title>IP 质量检测 · 一屏总览</title>'
+                '<rect width="100%%" height="100%%" fill="%s"/>%s</svg>' %
+                (self.w, h, self.w, h, self.ink["paper"], "".join(self.nodes)))
+
+
+def exit_groups(report):
+    # A split route gets independent panels. Never combine unrelated IPs.
+    groups = []
     for row in report["results"]:
+        checks = row["checks"]
+        good = [c for c in checks if "error" not in c]
+        by_exit = {b["exit_id"]: b for b in row.get("intel", [])}
+        for tag in dict.fromkeys([c["exit_id"] for c in good] or ["A"]):
+            local = [c for c in good if c["exit_id"] == tag]
+            mixed = row.get("same_egress") is False
+            cohort = local if mixed else checks
+            item = local[0] if local else {}
+            version = item.get("version", row["requested_family"])
+            family = ("IPv%d" % version) if version in (4, 6) else "自动"
+            label = family + (" · 出口 " + tag if mixed else "")
+            bundle = by_exit.get(tag)
+            country = majority([d["country_code"] for d in local if d.get("country_code")])
+            asn = majority([d["asn"] for d in local if d.get("asn")])
+            groups.append(dict(row=row, tag=tag, checks=cohort, local=local, bundle=bundle, mixed=mixed,
+                               family=family, label=label, ip=item.get("ip", "未取得地址"),
+                               country=country or (bundle or {}).get("country_code") or "—",
+                               asn=asn or (bundle or {}).get("asn") or "ASN 未知"))
+    return sorted(groups, key=lambda g: not bool(g["local"]))
+
+
+def board_header(b, report, group, narrow):
+    for i, h in enumerate((12, 22, 32, 23)):
+        b.box(25 + i * 9, 49 - h, 6, h, "accent", 2)
+    b.text(74, 44, "IP 质量检测", "white", 25, 720)
+    route = {"demo": "演示", "direct": "直连", "offline": "离线"}.get(report["route"], "代理")
+    if report.get("target_lookup"):
+        route += " · 指定 IP"
+    if report["demo"]:
+        b.badge(b.w - 195, 20, 170, "离线演示 · 合成数据", "amber")
+    else:
+        b.text(b.w - 25, 40, header_label(report), "dim", 14 if narrow else 16, 500, "end", True)
+    long_ip = len(group["ip"]) > 24
+    if narrow:
+        b.text(24, 82, group["ip"], "accent", 17 if long_ip else 22, 650, numeric=True)
+        b.text(24, 108, "   /   ".join((group["label"], group["country"], group["asn"], route)), "dim", 16)
+        return 125
+    b.box(244, 21, 1, 26, "stroke")
+    b.text(269, 42, group["ip"], "accent", 17 if long_ip else 23, 650, numeric=True)
+    cursor = 269 + max(147, width(group["ip"]) * (10.5 if long_ip else 14.1) + 18)
+    b.badge(cursor, 20, 75, group["family"], "blue")
+    cursor += 94
+    b.text(cursor, 41, group["country"] + "   /   " + group["asn"], "fg", 17, 550, numeric=True)
+    if b.w == 1536:
+        if group["mixed"]:
+            route = group["label"] + "  ·  " + route
+        elif report["demo"]:
+            route = ""
+        if cursor + 425 < 1115:
+            b.text(1115, 40, route, "dim", 17, 500, "end")
+        else:
+            b.text(1218, 40, route, "dim", 15, 500, "end", limit=17)
+    return 69
+
+
+def risk_panel(b, x, y, bundle):
+    info = bundle["summary"]
+    score_value = info["score"]
+    tone = risk_tone(info) if score_value is not None else "quiet"
+    b.panel(x, y, "综合风险", bundle["network"] + "  /  " + bundle["network_basis"])
+    cx, cy, r = x + 102, y + 140, 61
+    for color, pct in [("stroke", 100), (tone, score_value)]:
+        if not pct:
+            continue
+        length = 2 * math.pi * r
+        b.nodes.append('<circle cx="%g" cy="%g" r="%g" fill="none" stroke="%s" stroke-width="10" '
+                       'stroke-linecap="round" stroke-dasharray="%g %g" transform="rotate(-90 %g %g)"/>' %
+                       (cx, cy, r, b.ink[color], length * pct / 100, length, cx, cy))
+    b.text(cx, cy + 7, score_value if score_value is not None else "—", tone, 47, 700, "middle", True)
+    b.text(cx, cy + 33, "满分 100", "dim", 15.5, 500, "middle")
+    b.badge(x + 24, y + 222, 156, verdict(info), tone)
+    for i, entry in enumerate(info["categories"]):
+        yy = y + 73 + i * 39
+        value = entry["points"]
+        c = "quiet" if value is None else "teal" if value < 25 else "amber" if value < 55 else "orange" if value < 70 else "red"
+        b.text(x + 201, yy + 5, entry["label"], "fg", 16.5)
+        b.box(x + 295, yy - 4, 116, 8, "stroke", 4)
+        if value:
+            b.box(x + 295, yy - 4, 116 * value / entry["cap"], 8, c, 4)
+        b.text(x + 464, yy + 6, value if value is not None else "—", c, 18, 650, "end", True)
+
+
+def database_panel(b, x, y, checks):
+    ok = sum("error" not in v for v in checks)
+    b.panel(x, y, "数据源对照", "%d / %d  已返回" % (ok, len(checks)),
+            h=118 if b.w == 536 and len(checks) == 1 else 268)
+    for xx, key, align in [(21, "来源", "start"), (165, "地区", "middle"), (248, "类型", "middle"),
+                           (335, "风险分", "middle"), (466, "耗时", "end")]:
+        b.text(x + xx, y + 62, key, "dim", 15, 500, align)
+    b.box(x + 20, y + 73, 448, 1, "stroke")
+    for index, result in enumerate(checks):
+        line = y + 96 + index * min(25, 156 / max(1, len(checks) - 1))
+        b.text(x + 21, line, result.get("provider", "—"), "fg", 17, 580, limit=12)
+        if "error" in result:
+            b.text(x + 466, line, result["error"], "orange", 15.5, 500, "end", limit=35)
+            continue
+        b.text(x + 165, line, result.get("country_code") or "—", "blue", 16.5, 500, "middle", True)
+        value = result.get("usage") or result.get("company")
+        b.text(x + 248, line, value or "—", "dim" if not value else "fg", 16, 500, "middle", limit=8)
+        score_value = result.get("score")
+        b.text(x + 335, line, ("%g" % round(score_value, 1)) if score_value is not None else "—",
+               GRADE_STYLE[grade(score_value)] if score_value is not None else "quiet", 17, 640, "middle", True)
+        b.text(x + 466, line, "%d ms" % result["elapsed_ms"] if "elapsed_ms" in result else "—",
+               "dim", 15.5, 500, "end", True)
+
+
+def lists_panel(b, x, y, bundle):
+    info = bundle["summary"]
+    b.panel(x, y, "本地名单", "已核对 %d / 6" % info["lists_checked"])
+    b.text(x + 138, y + 32, "%d 命中" % info["matches"] if info["lists_checked"] else "无有效名单",
+           "red" if info["matches"] else "green" if info["lists_checked"] else "amber", 16, 650)
+    names = {"drop4": "Spamhaus IP", "drop6": "Spamhaus v6", "asndrop": "Spamhaus ASN",
+             "et": "ET Compromised", "blocklist": "Blocklist.de", "tor": "Tor Exit", "cins": "CINS Army"}
+    for i, row in enumerate(bundle["lists"]):
+        xx, yy = x + 21 + 232 * (i % 2), y + 65 + 31 * (i // 2)
+        label, tone = list_state(row)
+        tint = "dim" if tone == "muted" else tone
+        b.dot(xx + 3, yy - 6, tint, 3.3)
+        b.text(xx + 14, yy, names.get(row["id"], row["name"]), "fg", 15.5)
+        b.text(xx + 211, yy, label, tint, 15.5, 550, "end")
+    b.box(x + 21, y + 148, 446, 1, "stroke")
+    geo = [item for item in bundle["sources"] if item.get("state") in ("ok", "partial")
+           and item["id"] in ("freegeo", "technik", "ipapi", "proxycheck")]
+    b.text(x + 21, y + 181, "位置对照", "white", 18, 650)
+    if geo:
+        b.text(x + 465, y + 180, "%d 个来源" % len(geo), "dim", 15, 500, "end")
+        for idx, entry in enumerate(geo):
+            xx, yy = x + 21 + 232 * (idx % 2), y + 211 + 31 * (idx // 2)
+            place = entry.get("city") or entry.get("region") or entry.get("country_code") or entry.get("country") or "—"
+            b.text(xx, yy, entry["name"], "dim", 15.5, limit=12)
+            b.text(xx + 211, yy, place, "blue", 16, 550, "end", limit=12)
+    else:
+        b.text(x + 21, y + 223, "没有可用的位置数据", "dim", 16)
+
+
+def reputation_panel(b, x, y, bundle):
+    entries = [s for s in bundle["sources"] if s["id"] != "freegeo"]
+    b.panel(x, y, "声誉与网络信号", "%d / 6  有效" % bundle["summary"]["sources_used"])
+    for i, source in enumerate(entries):
+        yy = y + 70 + 35 * i
+        label, tone = reputation_label(source)
+        b.text(x + 21, yy, source["name"], "fg", 16.5, 550)
+        b.text(x + 248, yy, BAD_SOURCE[source["state"]], "dim", 15, 500, "middle")
+        b.text(x + 465, yy, label, tone, 16, 580, "end")
+
+
+def reputation_label(entry):
+    state = entry["state"]
+    if state not in ("ok", "partial"):
+        tone = "dim" if state in ("disabled", "missing_key", "offline", "needs_ip") else "orange"
+        return BAD_SOURCE[state], tone
+    if entry["id"] == "vt":
+        bad = entry["votes"]["malicious"]
+        return "%d 恶意 · %s 可疑" % (bad, entry["votes"].get("suspicious") or 0), (
+            "red" if bad else "amber" if entry["votes"].get("suspicious") else "green")
+    if entry["id"] == "abuse":
+        reports = entry.get("reports_90d")
+        return ("%g 分 · %s 次举报" % (entry["score"], reports if reports is not None else "—"),
+                RISK_TONES[rating(entry["score"])])
+    if entry["id"] == "proxycheck" and entry.get("score") is not None:
+        return "%g 分" % entry["score"], RISK_TONES[rating(entry["score"])]
+    if entry["id"] == "crowd":
+        return brief_reputation(entry)
+    flags = entry.get("flags", {})
+    found = [FLAGS.get(k, "异常") for k, v in flags.items() if v is True]
+    if found:
+        return " · ".join(found[:2]), "amber"
+    return ("精简数据", "dim") if state == "partial" else ("已返回", "teal")
+
+
+def reputation_strip(b, x, y, bundle):
+    b.box(x, y, 1488, 77, "surface", 13, True)
+    b.text(x + 21, y + 33, "声誉信号", "white", 18, 650)
+    b.text(x + 21, y + 57, "%d / 6 有效" % bundle["summary"]["sources_used"], "dim", 15)
+    for i, source in enumerate(e for e in bundle["sources"] if e["id"] != "freegeo"):
+        xx = x + 136 + i * 224
+        b.box(xx, y + 16, 1, 45, "stroke")
+        b.text(xx + 24, y + 31, source["name"], "dim", 16, 540)
+        label, tone = reputation_label(source)
+        b.dot(xx + 28, y + 52, tone)
+        b.text(xx + 43, y + 58, label, tone, 17, 650, limit=19)
+
+
+def signals_panel(b, x, y, group):
+    checks = group["local"]
+    b.panel(x, y, "风险信号", "标记数 / 有数据的来源")
+    for i, (flag, label) in enumerate([("is_proxy", "代理"), ("is_vpn", "VPN"), ("is_tor", "Tor"),
+                                       ("is_datacenter", "机房"), ("is_abuse", "滥用"), ("is_bot", "机器人")]):
+        values = [v.get("flags", {}).get(flag) for v in checks]
+        known = sum(v is not None for v in values)
+        yes = sum(v is True for v in values)
+        tone = "red" if yes else "teal" if known else "quiet"
+        yy = y + 70 + i * 34
+        b.text(x + 21, yy, label, "fg", 16.5)
+        for j, val in enumerate(values):
+            c = "quiet" if val is None else "orange" if val else "teal"
+            slot = min(180, 216 / max(1, len(values)))
+            b.box(x + 124 + j * slot, yy - 12, slot - 6, 10, c, 3, alpha=0.35 if val is None else 0.9)
+        b.text(x + 465, yy, "%d / %d" % (yes, known) if known else "未提供", tone, 16.5, 600, "end")
+
+
+def score_panel(b, x, y, group):
+    b.panel(x, y, "风险评分", "各库独立计分")
+    scored = [v for v in group["checks"] if v.get("provider") in SCORED]
+    if not scored:
+        b.text(x + 22, y + 100, "该来源没有可用的风险分", "dim")
+    for i, item in enumerate(scored):
+        yy = y + 85 + i * 47
+        num = item.get("score")
+        b.text(x + 21, yy, item["provider"], "fg", 17)
+        b.box(x + 138, yy - 10, 207, 8, "stroke", 4)
+        if num is not None:
+            tone = GRADE_STYLE[grade(num)]
+            if num:
+                b.box(x + 138, yy - 10, num * 2.07, 8, tone, 4)
+            b.text(x + 464, yy, "%g  %s" % (num, GRADES[grade(num)]), tone, 17, 600, "end")
+        else:
+            b.text(x + 464, yy, "未知", "dim", 16, 500, "end")
+
+
+def service_groups(row):
+    for key in ("media", "ai", "web", "other", "regional"):
+        items = [v for v in row["sites"] if v["group"] == key]
+        if items:
+            title = {"media": "流媒体", "ai": "AI 服务", "web": "搜索与站点",
+                     "other": "其他", "regional": REGIONS.get(row.get("region"), ("地区服务",))[0].split(" · ")[0]}[key]
+            yield title, items
+
+
+def service_state(site):
+    value = site.get("result") or ("超时" if "超时" in site.get("error", "") else "失败")
+    return value, RESULT_STYLE.get(value, "dim")
+
+
+def services_panel(b, y, row, small):
+    lines = []
+    for title, group in service_groups(row):
+        parts = [group] if small else list(chunks(group, 7))
+        lines.extend((title if i == 0 else "续", part) for i, part in enumerate(parts))
+    if not lines:
+        return y
+    n = len(row["sites"])
+    h = 57 + 43 * len(lines)
+    b.panel(24, y, "服务与地区", "%d 个站点" % n, w=b.w-48, h=h)
+    if not small:
+        b.text(206, y + 32, "可达仅表示站点响应，地区以站点或边缘节点为准", "dim", 15.5)
+    for i, (name, part) in enumerate(lines):
+        yy = y + 45 + i * 43
+        b.text(44, yy + 24, name, "link" if name != "续" else "quiet", 16.5, 600, limit=13)
+        if small:
+            tones = [service_state(item)[1] for item in part]
+            passed = sum(v in ("green", "teal") for v in tones)
+            bad = sum(v in ("red", "orange") for v in tones)
+            b.text(190, yy + 24, "响应 %d" % passed, "teal", 16, 550)
+            b.text(294, yy + 24, "需关注 %d" % bad, "red" if bad else "dim", 16, 550)
+            b.text(474, yy + 24, "共 %d" % len(part), "fg", 16, 600, "end")
+            continue
+        cell = 1326 / max(3, len(part))
+        for index, item in enumerate(part):
+            xx = 172 + index * cell
+            label, tone = service_state(item)
+            cc = item.get("country_code")
+            b.box(xx, yy, cell - 8, 35, "inset", 7)
+            b.dot(xx + 13, yy + 17, tone, 4.2)
+            b.text(xx + 25, yy + 23, item["name"], "fg", 16, 560, limit=9)
+            right = xx + cell - 21
+            b.text(right, yy + 23, label, tone, 16, 650, "end")
+            room = cell - 53 - len(label) * 16 - width(item["name"]) * 9
+            if cc and room >= 32 and (cell >= 235 or len(label) < 4):
+                b.text(right - len(label) * 16 - 10, yy + 23, cc, "dim", 15, 500, "end", True)
+                room -= 29
+            if cell >= 245 and room >= 64 and item.get("http"):
+                b.text(xx + 127, yy + 23, item["http"], "dim", 15, 500, "middle", True)
+    return y + h + 12
+
+
+def overview_svg(report, group, narrow=False):
+    row, bundle = group["row"], group["bundle"]
+    # Smaller reports avoid empty columns.
+    target = report.get("target_lookup", False)
+    identity_only = not bundle and not row["sites"] and len(group["checks"]) <= 1
+    compact = narrow or identity_only
+    b = Board(536 if compact else 1536)
+    y = board_header(b, report, group, compact)
+    if bundle:
+        risk_panel(b, 24, y, bundle)
+    elif not group["local"]:
+        b.panel(24, y, "出口检测", "未完成")
+        for n, entry in enumerate(group["checks"][:7]):
+            b.text(45, y + 65 + n * 29, entry.get("provider", "—"), "fg")
+            b.text(490, y + 65 + n * 29, entry.get("error", "查询失败"), "orange", 15, 500, "end", limit=34)
+    elif identity_only and group["local"][0].get("provider") == "ipify":
+        b.panel(24, y, "出口 IP", "ipify", h=133)
+        b.text(45, y + 78, "仅获取公网地址，未请求额外的风险数据。", "dim", 16)
+        b.text(45, y + 108, "响应时间   %d ms" % group["local"][0]["elapsed_ms"], "fg", 17)
+        y -= 135
+    elif identity_only:
+        signals_panel(b, 24, y, group)
+    else:
+        score_panel(b, 24, y, group)
+    if not compact:
+        if target and bundle:
+            reputation_panel(b, 524, y, bundle)
+        else:
+            database_panel(b, 524, y, group["checks"])
+        if bundle:
+            lists_panel(b, 1024, y, bundle)
+        else:
+            signals_panel(b, 1024, y, group)
+    y += 280
+    if identity_only and group["local"] and group["local"][0].get("provider") != "ipify":
+        database_panel(b, 24, y, group["checks"])
+        y += 130
+    elif compact and bundle and not row["sites"]:
+        lists_panel(b, 24, y, bundle)
+        y += 280
+    if bundle and not compact and not target:
+        reputation_strip(b, 24, y, bundle)
+        y += 89
+    y = services_panel(b, y, row, compact)
+    if compact and row["sites"]:
+        b.text(25, y + 21, "站点与数据源明细请见「完整报告」", "dim", 17)
+        y += 32
+    note = "本地生成 · 地址已掩码" if report["masked"] else "含完整 IP 地址，分享前请核对"
+    if report["demo"]:
+        note = "离线演示 · 合成数据"
+    if report.get("stopped"):
+        state = "代理失败，已停止"
+    elif group["mixed"]:
+        state = "多个出口分别展示，站点按实际线路检测"
+    elif not report["complete"]:
+        state = "部分项目未完成，请查看依据"
+    else:
+        state = "—  表示未提供" if not compact else ""
+    if not compact and report["complete"] and bundle and not group["mixed"]:
+        sources = group["local"] + [s for s in bundle["sources"] if s["state"] == "ok"]
+        parts = []
+        for k, label in (("is_proxy", "代理"), ("is_vpn", "VPN"), ("is_tor", "Tor"), ("is_datacenter", "机房"),
+                         ("is_abuse", "滥用")):
+            answers = [v.get("flags", {}).get(k) for v in sources]
+            known = sum(t is not None for t in answers)
+            if known:
+                parts.append("%s %d/%d" % (label, sum(t is True for t in answers), known))
+        if parts:
+            state = "标记 / 有效来源     " + "    ·    ".join(parts)
+    if compact and state:
+        b.text(24, y + 18, state, "amber", 16)
+        y += 28
+    elif state:
+        b.text(b.w / 2, y + 19, state, "dim" if report["complete"] and not group["mixed"] else "amber", 15, 500, "middle")
+    b.text(24, y + 19, note, "amber" if not report["masked"] or report["demo"] else "dim", 16, 540)
+    b.text(b.w - 24, y + 19, ("v" if compact else "IP QUALITY SAFE  /  ") + VERSION, "dim", 15, 550, "end", True)
+    return b.finish(y + 36)
+
+
+REPORT_CSS = r"""
+:root {
+  color-scheme: dark;
+  --gap: clamp(9px,1.4vh,16px);
+  --edge: clamp(12px,1.55vw,32px);
+  --muted: #a0b3c9;
+  font-family: system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0;background:#060e1b;color:#e9f3ff}
+main {width:min(1920px,calc(100% - 2 * var(--edge)));margin:0 auto;padding:var(--gap) 0}
+button,select {color:inherit;background:transparent;border:0;font:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,[role=button]:focus-visible,summary:focus-visible {outline:3px solid #60dfd2;outline-offset:3px}
+.tools,.actions,.tabs,.tools button,.choice {display:flex;align-items:center}
+.tools {position:sticky;z-index:2;top:0;background:#060e1b;box-shadow:0 0 0 var(--gap) #060e1b;margin:0 auto var(--gap);justify-content:space-between;gap:12px;font-size:14px;font-weight:580}
+.actions {gap:9px}
+.tabs {padding:4px;border-radius:11px;background:#101d30;gap:2px;box-shadow:inset 0 0 0 1px #23344b}
+.tools button,.choice {height:36px;white-space:nowrap;justify-content:center;gap:8px;padding:0 16px;border-radius:8px}
+button svg {width:17px;height:17px;flex:none}
+.tabs button {color:var(--muted)}
+.tabs button:hover,.download:hover,.choice:hover {background:#1a304a;color:#fff}
+.tabs button[aria-pressed=true] {background:#233851;color:#fff;box-shadow:0 1px 4px #0309136b}
+.copy {background:#64e5ce;color:#072723;font-weight:710}
+.copy:hover {background:#99f5e3}
+.download,.choice {background:#111f32;box-shadow:inset 0 0 0 1px #30435c}
+.choice {color:#c6d8ee;padding:0 10px}
+.choice select {min-width:110px;background:#111f32;padding:1px 0}
+button:disabled {cursor:progress;opacity:.6}
+.sheet {margin:0 auto;overflow:hidden;border-radius:16px;box-shadow:0 0 0 1px #26364c,0 10px 45px #0003;background:#0b1525}
+.sheet[role=button] {cursor:copy}
+.sheet svg {display:block;width:100%;height:auto}
+#full {width:min(1120px,100%);margin:auto;overflow-x:auto;padding:2px}
+#full .sheet {min-width:805px}
+#evidence {max-width:1320px;margin:auto}
+#evidence h2 {margin:18px 0 10px;font-size:18px;color:#93e5e1}
+details {overflow:auto;border-radius:12px;background:#101d30;padding:15px 19px;margin:12px 0;border:1px solid #293950}
+summary {cursor:pointer;color:#71e8d1;font-weight:620}
+details p,.notice {line-height:1.7;color:var(--muted);font-size:15px}
+table {border-collapse:collapse;width:100%;min-width:560px;margin:12px 0 18px;text-align:left;font-size:14px}
+th,td {padding:10px;border-bottom:1px solid #293951;text-align:left;overflow-wrap:anywhere}
+th {color:#95d2ff;white-space:nowrap}
+#status {position:fixed;z-index:5;bottom:clamp(14px,4vh,50px);left:50%;transform:translateX(-50%);
+  background:#d9fff4;color:#07372e;box-shadow:0 5px 28px #0006;padding:12px 19px;font-size:15px;
+  font-weight:650;border-radius:11px;width:max-content;max-width:90vw;pointer-events:none}
+#status:empty {display:none}
+#status.error {background:#ffdfab;color:#522605}
+dialog {width:min(90vw,740px);border:1px solid #405977;border-radius:16px;background:#101d30;color:#f3f7ff;padding:20px}
+dialog::backdrop {background:#010813c9}
+dialog h2 {font-size:18px;margin:0}
+dialog img {display:block;max-width:100%;max-height:55vh;margin:auto;object-fit:contain}
+dialog button {padding:9px 16px;border-radius:8px;background:#243854;margin-top:12px}
+dialog .copy {float:right;background:#64e5ce}
+@media (max-height:680px) {
+  :root {--gap:7px}
+  .tools button,.choice {height:31px}
+  .tabs {padding:3px}
+}
+@media (max-width:850px) {
+  :root {--edge:10px;--gap:10px}
+  .tools {flex-wrap:wrap;justify-content:center;gap:8px;font-size:13px}
+  .tabs {width:100%;justify-content:space-evenly;padding:3px}
+  .tools button {padding:0 11px;gap:6px;height:33px}
+  .tools svg {width:15px}
+  .actions {width:100%;justify-content:flex-end;gap:7px}
+  .actions button {flex:1}
+  .choice {margin-right:auto;max-width:43%;height:33px}
+  .choice select {min-width:0;width:100%}
+  .sheet {border-radius:11px}
+  .tabs button {flex:1}
+}
+@media (max-width:420px) {
+  .tabs button svg,.actions:has(.choice) button svg {display:none}
+  .tools button {padding:0 8px}
+}
+@media print {
+  .tools,#status,dialog,details {display:none!important}
+  body,main {padding:0;margin:0;width:100%;background:white}
+  .sheet {box-shadow:none;max-width:100%!important;border-radius:0;break-inside:avoid}
+  .sheet svg {max-height:97vh;print-color-adjust:exact}
+}
+"""
+
+
+REPORT_JS = r"""
+(() => {
+  'use strict';
+  const id = key => document.getElementById(key);
+  const panels = ['overview', 'full', 'evidence'];
+  const tabs = Array.from(document.querySelectorAll('[data-view]'));
+  const pages = Array.from(document.querySelectorAll('.overview-page'));
+  const copy = id('copy');
+  const save = id('download');
+  const selector = id('scope');
+  const dialog = id('fallback');
+  const tools = id('tools');
+  const notice = id('status');
+  let view = 'overview', timer, fallbackURL, busy = false;
+  let current = null;
+
+  function showMessage(text, error=false) {
+    clearTimeout(timer);
+    notice.textContent = text;
+    notice.className = error ? 'error' : '';
+    timer = setTimeout(() => { notice.textContent = ''; }, error ? 6500 : 2400);
+  }
+
+  function fitOverview() {
+    const width = id('app').clientWidth;
+    if (view !== 'overview') {
+      tools.style.maxWidth = view === 'full' ? '1120px' : '1320px';
+      current = id('long-report');
+      return;
+    }
+    const page = pages[selector ? selector.selectedIndex : 0];
+    pages.forEach(node => { node.hidden = node !== page; });
+    const narrow = width < 865 || (width < 1120 && window.innerHeight > width);
+    const variants = page.querySelectorAll('.sheet');
+    current = variants[narrow && variants.length > 1 ? 1 : 0];
+    variants.forEach(node => { node.hidden = node !== current; });
+    const bounds = current.firstElementChild.viewBox.baseVal;
+    const gap = parseFloat(getComputedStyle(id('app')).paddingTop);
+    const height = Math.max(1, window.innerHeight - tools.offsetHeight - 3 * gap - 4);
+    const minWidth = Math.min(width, bounds.width > 1000 ? 930 : 324);
+    const target = Math.floor(Math.min(width, bounds.width * 1.27,
+                                      Math.max(minWidth, height * bounds.width / bounds.height)));
+    current.style.maxWidth = target + 'px';
+    tools.style.maxWidth = Math.max(Math.min(width, 850), target) + 'px';
+  }
+
+  function choose(next) {
+    view = next;
+    panels.forEach(key => { id(key).hidden = key !== view; });
+    tabs.forEach(tab => tab.setAttribute('aria-pressed', String(tab.dataset.view === view)));
+    if (selector) selector.parentElement.hidden = view !== 'overview';
+    id('copy-label').textContent = view === 'evidence' ? '复制完整图' : '复制图片';
+    save.title = view === 'overview' ? '下载当前总览' : '下载完整报告图片';
+    fitOverview();
+    window.scrollTo(0, 0);
+  }
+
+  // Rasterize only the local, pre-rendered SVG. No page screenshots, network
+  // requests, third-party fonts, scriptable SVG or clipboard reads.
+  async function rasterize(svg) {
+    const area = svg.viewBox.baseVal;
+    const scale = Math.min(2, 14500 / Math.max(area.width, area.height),
+                            Math.sqrt(14000000 / (area.width * area.height)));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(area.width * scale);
+    canvas.height = Math.round(area.height * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('canvas');
+    const vector = svg.cloneNode(true);
+    vector.setAttribute('width', String(canvas.width));
+    vector.setAttribute('height', String(canvas.height));
+    const markup = new XMLSerializer().serializeToString(vector);
+    const url = URL.createObjectURL(new Blob([markup], {type:'image/svg+xml;charset=utf-8'}));
+    try {
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = url;
+      });
+      ctx.fillStyle = '#0b1525';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) =>
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('png')), 'image/png'));
+    } finally {
+      URL.revokeObjectURL(url);
+      canvas.width = canvas.height = 1;
+    }
+  }
+
+  function download(url, name) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  function dispose() {
+    if (fallbackURL) URL.revokeObjectURL(fallbackURL);
+    fallbackURL = null;
+    id('preview-image').removeAttribute('src');
+  }
+
+  function fallback(blob, name) {
+    dispose();
+    fallbackURL = URL.createObjectURL(blob);
+    id('preview-image').setAttribute('src', fallbackURL);
+    id('fallback-save').onclick = () => download(fallbackURL, name);
+    if (dialog.showModal) dialog.showModal();
+    else dialog.setAttribute('open', '');
+  }
+
+  async function exportImage(action) {
+    if (busy || !current) return;
+    busy = true;
+    copy.disabled = save.disabled = true;
+    const name = view === 'overview' ? 'ip-quality-overview.png' : 'ip-quality-report.png';
+    const png = rasterize(current.firstElementChild);
+    try {
+      if (action === 'download') {
+        const url = URL.createObjectURL(await png);
+        download(url, name);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        showMessage('已请求保存 PNG 图片');
+      } else {
+        try {
+          // Start the write within the click event, including on Safari.
+          if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem)
+            throw new Error('unsupported');
+          const item = new ClipboardItem({'image/png': png});
+          await navigator.clipboard.write([item]);
+          showMessage('图片已复制，可直接粘贴');
+        } catch (_) {
+          fallback(await png, name);
+        }
+      }
+    } catch (_) {
+      showMessage('图片生成失败，请尝试用新版浏览器打开报告', true);
+    } finally {
+      copy.disabled = save.disabled = busy = false;
+    }
+  }
+
+  tabs.forEach(tab => tab.addEventListener('click', () => choose(tab.dataset.view)));
+  if (selector) selector.addEventListener('change', fitOverview);
+  copy.addEventListener('click', () => exportImage('copy'));
+  save.addEventListener('click', () => exportImage('download'));
+  document.querySelectorAll('.sheet').forEach(sheet => {
+    sheet.addEventListener('click', () => {
+      if (!String(window.getSelection()).trim()) exportImage('copy');
+    });
+    sheet.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        exportImage('copy');
+      }
+    });
+  });
+  id('dismiss').addEventListener('click', () => {
+    if (dialog.close) dialog.close();
+    else { dialog.removeAttribute('open'); dispose(); }
+  });
+  dialog.addEventListener('close', dispose);
+  window.addEventListener('resize', fitOverview);
+  window.addEventListener('pageshow', fitOverview);
+  choose('overview');
+})();
+"""
+
+
+def toolbar_icon(name):
+    paths = {
+        "overview": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+        "full": "M5 3h14v18H5zM9 8h6M9 12h6M9 16h4",
+        "evidence": "M4 5h16M4 12h12M4 19h8M18 16v6M15 19h6",
+        "copy": "M9 9h12v12H9zM5 15H3V3h12v2",
+        "download": "M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5",
+    }
+    return ('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" '
+            'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+            '<path d="' + paths[name] + '"/></svg>')
+
+
+def board_wrapper(content, ident="", hidden=False):
+    return ('<div class="sheet" role="button" tabindex="0" title="点击复制 PNG 图片" aria-label="复制当前报告图片"'
+            + (' id="' + ident + '"' if ident else "") + (" hidden" if hidden else "") + ">" + content + "</div>")
+
+
+def evidence_content(report):
+    out = []
+    for row in report["results"]:
+        fam = row["requested_family"]
+        title = "IPv%d" % fam if fam in (4, 6) else "检测结果"
+        out.append("<h2>" + title + "</h2>")
         for bundle in row.get("intel", []):
             out.append(intel_html(bundle))
+        if row.get("checks") and not report.get("target_lookup"):
+            out.append("<details><summary>各 IP 数据库的判断</summary><table><thead><tr>"
+                       "<th>来源</th><th>出口</th><th>地区</th><th>ASN</th><th>类型</th><th>风险分</th><th>响应</th>"
+                       "</tr></thead><tbody>")
+            for item in row["checks"]:
+                if "error" in item:
+                    fields = [item["provider"], "—", "—", "—", "—", "—", item["error"]]
+                else:
+                    fields = [item["provider"], item["ip"], item.get("country_code"), item.get("asn"),
+                              item.get("usage") or item.get("company"), item.get("score"),
+                              str(item["elapsed_ms"]) + " ms" if "elapsed_ms" in item else None]
+                out.append("<tr>" + "".join("<td>" + html.escape(str(f) if f is not None else "—") + "</td>"
+                                             for f in fields) + "</tr>")
+            out.append("</tbody></table></details>")
         if not row["sites"]:
             continue
-        out.append('<details><summary>查看检测依据与响应时间</summary><table><thead><tr>'
-                   '<th>站点</th><th>HTTP</th><th>地区依据</th><th>响应时间</th><th>说明</th></tr></thead><tbody>')
+        out.append('<details open><summary>查看检测依据与响应时间</summary><table><thead><tr>'
+                   '<th>站点</th><th>HTTP</th><th>地区</th><th>地区依据</th><th>响应时间</th><th>说明</th></tr></thead><tbody>')
         for item in row["sites"]:
             source = {"page": "页面", "edge": "边缘节点", "redirect": "跳转路径"}.get(item.get("country_source"), "—")
             evidence = item.get("status", item.get("error", "—"))
-            vals = [item["name"], item.get("http", "—"), source, str(item.get("elapsed_ms", "—")) + " ms", evidence]
+            vals = [item["name"], item.get("http", "—"), item.get("country_code") or "—", source,
+                    str(item["elapsed_ms"]) + " ms" if "elapsed_ms" in item else "—", evidence]
             out.append("<tr>" + "".join("<td>" + html.escape(str(v)) + "</td>" for v in vals) + "</tr>")
         out.append("</tbody></table></details>")
-    return "".join(out) + "</body></html>\n"
+    return "".join(out)
+
+
+def html_report(report):
+    # No external assets, dynamic code or interpolated script. Only the exact
+    # built-in UI code is permitted by this document's content security policy.
+    digest = base64.b64encode(hashlib.sha256(REPORT_JS.encode("utf-8")).digest()).decode("ascii")
+    policy = ("default-src 'none'; script-src 'sha256-" + digest + "'; style-src 'unsafe-inline'; "
+              "img-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
+    groups = exit_groups(report)
+    out = ['<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+           '<meta name="viewport" content="width=device-width, initial-scale=1">',
+           '<meta http-equiv="Content-Security-Policy" content="' + policy + '">',
+           '<title>IP 质量检测 · 本地报告</title><style>', REPORT_CSS, '</style></head><body>',
+           '<main id="app"><header id="tools" class="tools"><nav class="tabs" aria-label="报告视图">']
+    for tab, label in (("overview", "一屏总览"), ("full", "完整报告"), ("evidence", "检测依据")):
+        out.append('<button type="button" data-view="%s" aria-controls="%s" aria-pressed="%s">%s%s</button>' %
+                   (tab, tab, "true" if tab == "overview" else "false", toolbar_icon(tab), label))
+    out.append('</nav><div class="actions">')
+    if len(groups) > 1:
+        out.append('<label class="choice"><select id="scope" aria-label="选择地址族与出口">')
+        for i, group in enumerate(groups):
+            out.append('<option value="%d">%s</option>' % (i, html.escape(group["label"])))
+        out.append("</select></label>")
+    out += ['<button id="copy" class="copy" type="button">', toolbar_icon("copy"),
+            '<span id="copy-label">复制图片</span></button>',
+            '<button id="download" class="download" type="button">', toolbar_icon("download"),
+            '保存 PNG</button></div></header><section id="overview" aria-label="一屏总览">']
+    for index, group in enumerate(groups):
+        out.append('<div class="overview-page"' + (" hidden" if index else "") + ">")
+        out.append(board_wrapper(overview_svg(report, group)))
+        if group["bundle"] or group["row"]["sites"] or len(group["checks"]) > 1:
+            out.append(board_wrapper(overview_svg(report, group, narrow=True), hidden=True))
+        out.append("</div>")
+    out += ['</section><section id="full" aria-label="完整报告" hidden>',
+            board_wrapper(svg_report(report), "long-report"), '</section>',
+            '<section id="evidence" aria-label="检测依据" hidden>', evidence_content(report),
+            '</section><noscript>此浏览器未启用脚本，图片复制与视图切换不可用。</noscript>',
+            '</main><div role="status" id="status" aria-live="polite"></div>',
+            '<dialog id="fallback" aria-labelledby="dialog-title"><h2 id="dialog-title">请手动复制图片</h2>',
+            '<p class="notice">浏览器没有允许写入剪贴板。右键或长按下图选择“复制图片”，也可以保存 PNG。</p>',
+            '<img id="preview-image" alt="报告 PNG 预览"><button id="dismiss" type="button">关闭</button>',
+            '<button id="fallback-save" class="copy" type="button">保存 PNG</button></dialog>',
+            '<script type="text/javascript">', REPORT_JS, '</script></body></html>\n']
+    return "".join(out)
 
 
 def save(path, text):

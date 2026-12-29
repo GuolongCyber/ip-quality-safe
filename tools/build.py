@@ -1,6 +1,7 @@
 """Reproduce the standalone shell script and the optional Windows x64 archive."""
 import argparse
 import hashlib
+import importlib.util
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -50,6 +51,14 @@ def generate():
         subprocess.run([sys.executable, "-I", "-S", "-B", "-X", "utf8", str(PYTHON),
                         "--demo", "-o", str(target)], check=True, stdout=subprocess.DEVNULL)
         target.chmod(0o644)
+    spec = importlib.util.spec_from_file_location("ip_safe", PYTHON)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    demo = module.demo_report()
+    target = ROOT / "docs" / "overview.svg"
+    if target.is_symlink():
+        raise ValueError("Unexpected overview symlink")
+    target.write_bytes((module.overview_svg(demo, module.exit_groups(demo)[0]) + "\n").encode("utf-8"))
     print(checksums, end="")
 
 

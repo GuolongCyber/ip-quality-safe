@@ -33,3 +33,7 @@ Version 1.3.0 (2026-12-29) adds public-address lookups, reputation providers,
 local list matching, source comparison and an independent scoring model.
 Feature reference: https://www.randaddress.com/zh/ip-checker/
 No RandAddress code, credentials, feed data or private API is distributed.
+
+Version 1.4.0 adds a responsive one-screen HTML overview, local PNG clipboard
+and download controls, plus separate full report and evidence views.
+No external scripts, fonts or screenshot services are required.

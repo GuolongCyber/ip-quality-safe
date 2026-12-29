@@ -2,16 +2,29 @@
 
 **出口和指定 IP 查询、综合风险、六类本地名单与服务地区检测。** 支持 Windows、macOS 和 Linux。终端彩色显示，本地导出 SVG、HTML、JSON 或纯文本。默认离线，无图床上传、自动安装或邮件探测。
 
-[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.3.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.3.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.4.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+
+## 一屏总览与复制图片
+
+打开 HTML 后默认展示一屏总览。常见桌面尺寸可同时查看评分、数据源、名单和站点状态。双栈或多出口报告可在右上角选择出口，窄屏自动改用分组摘要。
+
+![一屏总览 · 合成数据](docs/overview.svg)
+
+- **复制总览**　点击图面或「复制图片」，然后在聊天或文档中粘贴。图片不含操作按钮。
+- **复制长图**　切到「完整报告」再复制。切到「检测依据」可以查看详细结果，复制按钮会标明「复制完整图」。
+- **保存与兼容**　点击「保存 PNG」可下载当前图。若浏览器限制剪贴板权限，弹窗会显示可右键或长按复制的图片。桌面浏览器请直接打开本地 HTML，部分聊天应用的文件预览会禁用脚本。
+- **隐私**　图片保留当前报告的掩码设置。使用过 `-f` 时图片也含完整 IP，分享前请核对。复制只在用户点击或键盘触发时写入图片，不读取剪贴板，不上传文件。
+
+[下载交互示例](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/preview.html) · [查看完整长图](docs/preview.svg)
 
 ## 在线一行运行
 
-以下命令使用固定标签 [v1.3.0](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.3.0)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开深色 HTML 报告，终端也保留彩色结果。
+以下命令使用固定标签 [v1.4.0](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.4.0)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开带复制按钮的深色 HTML 报告，终端也保留彩色结果。
 
 ### Windows · PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.3.0/ip-safe.ps1))) --direct --full --intel --open --color always
+& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.0/ip-safe.ps1))) --direct --full --intel --open --color always
 ```
 
 在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full --intel --open --color always` 可以进入中文菜单。
@@ -19,7 +32,7 @@
 ### Mac · 终端（zsh 或 Bash）
 
 ```bash
-bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.3.0/ip-safe.sh) --direct --full --intel --open --color always
+bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.0/ip-safe.sh) --direct --full --intel --open --color always
 ```
 
 Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚本。如需先验证哈希，请使用下方的下载校验步骤。
@@ -98,7 +111,7 @@ Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚�
 
 ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公共 DNS 地址。支持住宅、企业、移动、数据中心、托管、CDN、公共 DNS、搜索引擎、骨干网、教育、政府和未知。小型参考表不覆盖所有 ASN，也不能区分同一大型网络内的所有用途。仅能确认 ISP 时不会据此推断为家宽。
 
-HTML 中展开「综合风险与名单依据」可查看具体信号、各源状态和名单下载时间。不同出口分别评估，额外的自查情报只与首个地址核对，其他地址保留本地名单和原有数据库信号。若可用声誉源不足 4 个、可用名单不足 4 类或有数据的分类少于 3 类，显示「覆盖有限」。无法获得足够证据时不显示虚假的零分。
+在 HTML 的「检测依据」中展开「综合风险与名单依据」可查看具体信号、各源状态和名单下载时间。不同出口分别评估，额外的自查情报只与首个地址核对，其他地址保留本地名单和原有数据库信号。若可用声誉源不足 4 个、可用名单不足 4 类或有数据的分类少于 3 类，显示「覆盖有限」。无法获得足够证据时不显示虚假的零分。
 
 ### 终端与深色报告
 
@@ -108,7 +121,7 @@ HTML 中展开「综合风险与名单依据」可查看具体信号、各源状
 
 ## Windows
 
-下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.3.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
+下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
 
 在解压后的程序目录中，也可以使用 PowerShell 或 CMD。
 
@@ -118,7 +131,7 @@ HTML 中展开「综合风险与名单依据」可查看具体信号、各源状
 .\ip-safe.cmd -x socks5h://127.0.0.1:7890 --full
 ```
 
-已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.3.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
+已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
 
 ## macOS 与 Linux
 
@@ -126,9 +139,9 @@ HTML 中展开「综合风险与名单依据」可查看具体信号、各源状
 
 ```bash
 curl -q -fsSL --proto '=https' --proto-redir '=https' --no-clobber \
-  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.3.0/ip-safe.sh \
+  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe.sh \
   -o ip-safe.sh &&
-printf '%s  ip-safe.sh\n' '9f924d46e0e29200367f61cc7cb8b596b2821fe4dd0dd7e3e6eaa10bd69d2709' | shasum -a 256 -c - &&
+printf '%s  ip-safe.sh\n' '411c2464cf93cd765a116c4da11aad06c5fbacc132fed7074b991a4a10c50511' | shasum -a 256 -c - &&
 chmod 755 ip-safe.sh &&
 ./ip-safe.sh --self-test
 ```
@@ -154,9 +167,7 @@ Linux 如无 `shasum`，可用 `sha256sum -c -`。
 
 ### 报告样式
 
-下面的图片由 `--demo` 生成，数值和状态为合成示例。实测报告只展示接口返回的证据。
-
-![IP Quality Safe 离线报告示例](docs/preview.svg)
+`--demo --open` 在本机打开可复制的合成样例。`--demo -o preview.svg` 保留原版完整长图。
 
 ## 检测范围
 
@@ -190,7 +201,7 @@ Linux 如无 `shasum`，可用 `sha256sum -c -`。
 - `-4` 和 `-6` 在直连时限制地址族。代理模式下由代理选择出口，脚本核对 IP 服务返回的地址族。`--dual` 仅支持直连。
 - 仅允许预设 HTTPS 站点，要求 TLS 1.2+，验证证书，不跟随跳转。常规 IP 响应上限 32 KiB，情报响应上限 1 MiB，页面上限 2 MiB，名单上限 8 MiB。连接超时 4 秒，单次传输超时 9 秒，名单下载超时 35 秒。直连最多 5 个并发请求，代理串行。未嵌入密钥或 Cookie。
 - 默认隐藏 IPv4 后两段和 IPv6 后六段，省略定位坐标、代理地址和原始响应。仅增强报告显示城市和省州估计。`-f` 显示完整 IP，也会影响保存的文件。分享前请检查内容。
-- `-o` 仅新建 `.html`、`.svg`、`.json`、`.txt`，拒绝覆盖。HTML 内嵌 SVG 和检测依据，无脚本或外链资源。Unix 报告权限为 `0600`，Windows 在支持访问控制的本地卷上为当前用户和系统设置文件权限。兼容旧参数 `-I`、`--no-img`、`-S`、`-n`。
+- `-o` 仅新建 `.html`、`.svg`、`.json`、`.txt`，拒绝覆盖。HTML 内嵌 SVG 和检测依据。内容安全策略只允许哈希匹配的内置脚本处理视图、复制和保存，禁用网络连接和外部资源。Unix 报告权限为 `0600`，Windows 在支持访问控制的本地卷上为当前用户和系统设置文件权限。兼容旧参数 `-I`、`--no-img`、`-S`、`-n`。
 - `--color auto|always|never` 控制终端颜色。默认识别终端和 `NO_COLOR`，按宽度自动分组。`-j` 输出 JSON。
 
 退出码 `0` 表示检测流程完成或离线命令成功，`1` 表示部分请求失败，`2` 表示参数或输出路径有误，`3` 表示环境或自检异常。HTTP 403 等状态也属于有效站点响应。
