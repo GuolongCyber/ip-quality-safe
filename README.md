@@ -2,11 +2,13 @@
 
 **出口和指定 IP 查询、综合风险、六类本地名单与服务地区检测。** 支持 Windows、macOS 和 Linux。终端彩色显示，本地导出 SVG、HTML、JSON 或纯文本。默认离线，无图床上传、自动安装或邮件探测。
 
-[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.4.0) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
+[Windows x64 便携版](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe-windows-x64.zip) · [全部下载与校验](https://github.com/GuolongCyber/ip-quality-safe/releases/tag/v1.4.1) · [独立脚本](ip-safe.sh) · [Python 源码](ip-safe.py)
 
 ## 一屏总览与复制图片
 
 打开 HTML 后默认展示一屏总览。常见桌面尺寸可同时查看评分、数据源、名单和站点状态。双栈或多出口报告可在右上角选择出口，窄屏自动改用分组摘要。
+
+**国家和地区**　总览标题会显示旗帜、中英文名称及代码，例如「🇨🇦 加拿大 Canada (CA)」。表格根据空间显示国旗、名称或代码，悬停图标可看全名。站点和数据库各自使用实际返回的地区，未知时不补猜。249 个 ISO 国家和地区的名称及图标均内置在程序中，渲染和复制图片无需下载外部资源。
 
 ![一屏总览 · 合成数据](docs/overview.svg)
 
@@ -15,16 +17,16 @@
 - **保存与兼容**　点击「保存 PNG」可下载当前图。若浏览器限制剪贴板权限，弹窗会显示可右键或长按复制的图片。桌面浏览器请直接打开本地 HTML，部分聊天应用的文件预览会禁用脚本。
 - **隐私**　图片保留当前报告的掩码设置。使用过 `-f` 时图片也含完整 IP，分享前请核对。复制只在用户点击或键盘触发时写入图片，不读取剪贴板，不上传文件。
 
-[下载交互示例](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/preview.html) · [查看完整长图](docs/preview.svg)
+[下载交互示例](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/preview.html) · [查看完整长图](docs/preview.svg)
 
 ## 在线一行运行
 
-以下命令使用固定标签 [v1.4.0](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.4.0)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开带复制按钮的深色 HTML 报告，终端也保留彩色结果。
+以下命令使用固定标签 [v1.4.1](https://github.com/GuolongCyber/ip-quality-safe/tree/v1.4.1)，直接从 GitHub 加载启动代码。建议先查看 [Windows 入口](ip-safe.ps1) 或 [Mac 入口](ip-safe.sh)。首次下载使用终端当前的网络设置。检测结束会在本机打开带复制按钮的深色 HTML 报告，终端也保留彩色结果。
 
 ### Windows · PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.0/ip-safe.ps1))) --direct --full --intel --open --color always
+& ([scriptblock]::Create((irm -UseBasicParsing https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.1/ip-safe.ps1))) --direct --full --intel --open --color always
 ```
 
 在 Windows PowerShell 5.1 或 PowerShell 7 中运行。已安装 Python 3.9+ 时下载并校验固定版本的单文件程序，否则临时下载约 12 MB 的 Windows x64 便携包。启动器校验 SHA-256，结束后清理临时目录。无需更改执行策略。去掉末尾的 `--direct --full --intel --open --color always` 可以进入中文菜单。
@@ -32,7 +34,7 @@
 ### Mac · 终端（zsh 或 Bash）
 
 ```bash
-bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.0/ip-safe.sh) --direct --full --intel --open --color always
+bash <(curl -q -fsSL https://raw.githubusercontent.com/GuolongCyber/ip-quality-safe/v1.4.1/ip-safe.sh) --direct --full --intel --open --color always
 ```
 
 Mac 需要系统 Python 3.9+、curl 8.7+。这条命令直接执行下载的脚本。如需先验证哈希，请使用下方的下载校验步骤。
@@ -121,7 +123,7 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 
 ## Windows
 
-下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
+下载 [ZIP](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe-windows-x64.zip)，**全部解压**，双击 `ip-safe.cmd`。输入 `1` 预览样例，`2` 直连检测，`3` 指定代理，`6` 增强检测，`7` 指定 IP，`8` 离线查询。便携版自带 [Python 官方嵌入包](https://www.python.org/downloads/release/python-31411/)，需要 64 位 Windows 和系统 curl 8.7+。无需 WSL、Git Bash、管理员权限或安装 Python。
 
 在解压后的程序目录中，也可以使用 PowerShell 或 CMD。
 
@@ -131,7 +133,7 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 .\ip-safe.cmd -x socks5h://127.0.0.1:7890 --full
 ```
 
-已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
+已有 Python 3.9+ 的用户可直接下载 [ip-safe.py](https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe.py)，运行 `py -3 -I -S -B -X utf8 .\ip-safe.py --demo`。如需校验下载包，在解压前运行 `Get-FileHash .\ip-safe-windows-x64.zip -Algorithm SHA256`，与发布页的 `.sha256` 文件核对。
 
 ## macOS 与 Linux
 
@@ -139,9 +141,9 @@ ASN 判断使用各来源的明确类型、少量本地 ASN 参考及已知公�
 
 ```bash
 curl -q -fsSL --proto '=https' --proto-redir '=https' --no-clobber \
-  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.0/ip-safe.sh \
+  https://github.com/GuolongCyber/ip-quality-safe/releases/download/v1.4.1/ip-safe.sh \
   -o ip-safe.sh &&
-printf '%s  ip-safe.sh\n' '411c2464cf93cd765a116c4da11aad06c5fbacc132fed7074b991a4a10c50511' | shasum -a 256 -c - &&
+printf '%s  ip-safe.sh\n' '4a10ae313e8a1b92c737935a7d99c2b67993301479525bae2461ffb5a64078c6' | shasum -a 256 -c - &&
 chmod 755 ip-safe.sh &&
 ./ip-safe.sh --self-test
 ```
@@ -168,6 +170,8 @@ Linux 如无 `shasum`，可用 `sha256sum -c -`。
 ### 报告样式
 
 `--demo --open` 在本机打开可复制的合成样例。`--demo -o preview.svg` 保留原版完整长图。
+
+JSON 保留原有的 `country_code` 字段。能识别的代码另附 `country_name`（英文）、`country_name_zh`（中文）和 `country_flag`（Unicode 旗帜）。终端中的旗帜字符由字体支持情况决定，HTML、SVG 和复制的 PNG 使用内嵌矢量图形。
 
 ## 检测范围
 
@@ -217,3 +221,5 @@ python3 -I -S -B -X utf8 -m unittest discover -s tests -v
 Windows 可将 `python3` 换为 `py -3`。本机 TLS 测试需要 OpenSSL，Windows 使用 Git for Windows 随附的 openssl.exe。测试只使用合成数据和回环服务，不访问外部检测目标，不改动系统信任库。
 
 参考 [Stance-git/ip-quality](https://github.com/Stance-git/ip-quality/tree/08b399792c26d1a8a70ed32c04b1810fff326e04) 的检测项目和命令行设计。修改说明见 [NOTICE](NOTICE)，项目采用 [AGPL-3.0-only](LICENSE)。Windows 包内 Python 运行时的许可证见 `runtime/LICENSE.txt`。
+
+图标来源包括 [country-flag-icons](https://www.npmjs.com/package/country-flag-icons/v/1.6.20) 及 [country-flags 的加拿大旗帜](https://github.com/hampusborgos/country-flags/blob/main/svg/ca.svg)，授权信息见 [NOTICE](NOTICE)。

@@ -5,7 +5,7 @@
 <rect x="58" y="28" width="6" height="32" rx="2" fill="#55dfce"/>
 <rect x="67" y="36" width="6" height="24" rx="2" fill="#55dfce"/>
 <text x="90" y="55" fill="#eef5ff" font-size="29" font-weight="700" text-anchor="start">IP 质量检测</text>
-<text x="287" y="53" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">IP QUALITY SAFE   /   1.4.0</text>
+<text x="287" y="53" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">IP QUALITY SAFE   /   1.4.1</text>
 <rect x="878" y="28" width="202" height="32" rx="5" fill="#925511"/>
 <text x="979" y="50" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">离线演示 · 合成数据</text>
 <rect x="40" y="92" width="42" height="30" rx="6" fill="#183d48"/>
@@ -17,8 +17,9 @@
 <text x="60" y="162" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">出口地址 · IPv4</text>
 <text x="60" y="193" fill="#55dfce" font-size="22" font-weight="700" text-anchor="start">192.0.*.*</text>
 <rect x="487" y="151" width="1" height="48" rx="0" fill="#2b3d58"/>
-<text x="512" y="162" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">国家或地区</text>
-<text x="512" y="193" fill="#eef5ff" font-size="22" font-weight="700" text-anchor="start">CA</text>
+<text x="512" y="162" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">国家或地区  ·  CA</text>
+<svg x="512" y="179.5" width="30" height="15" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="550" y="193" fill="#eef5ff" font-size="16" font-weight="700" text-anchor="start">加拿大 Canada</text>
 <rect x="685" y="151" width="1" height="48" rx="0" fill="#2b3d58"/>
 <text x="710" y="162" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">自治系统</text>
 <text x="710" y="193" fill="#eef5ff" font-size="22" font-weight="700" text-anchor="start">AS64512</text>
@@ -185,10 +186,14 @@
 <text x="967" y="1245" fill="#eef5ff" font-size="18" font-weight="400" text-anchor="middle">proxycheck</text>
 <rect x="32" y="1255" width="1056" height="33" rx="5" fill="#121f32"/>
 <text x="40" y="1278" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">国家地区</text>
-<text x="289" y="1278" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="515" y="1278" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="741" y="1278" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="967" y="1278" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="247.5" y="1264.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="279.5" y="1277" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="473.5" y="1264.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="505.5" y="1277" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="699.5" y="1264.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="731.5" y="1277" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="925.5" y="1264.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="957.5" y="1277" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="40" y="1311" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">省州</text>
 <text x="289" y="1311" fill="#eef5ff" font-size="18" font-weight="400" text-anchor="middle">Ontario</text>
 <text x="515" y="1311" fill="#eef5ff" font-size="18" font-weight="400" text-anchor="middle">Ontario</text>
@@ -324,13 +329,20 @@
 <text x="1015.43" y="1925" fill="#eef5ff" font-size="18" font-weight="700" text-anchor="middle">IP2Loc</text>
 <rect x="32" y="1935" width="1056" height="33" rx="5" fill="#121f32"/>
 <text x="40" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
-<text x="240.571" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="369.714" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="498.857" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="628" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="757.143" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="886.286" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="1015.43" y="1958" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="199.071" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="231.071" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="328.214" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="360.214" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="457.357" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="489.357" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="586.5" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="618.5" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="715.643" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="747.643" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="844.786" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="876.786" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="973.929" y="1944.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="1005.93" y="1957" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="40" y="1991" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">代理</text>
 <text x="240.571" y="1991" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <text x="369.714" y="1991" fill="#55e6ae" font-size="18" font-weight="400" text-anchor="middle">否</text>
@@ -423,12 +435,18 @@
 <rect x="961.429" y="2336" width="108" height="27" rx="5" fill="#087958"/>
 <text x="1015.43" y="2355.5" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">可达</text>
 <text x="40" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
-<text x="240.571" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="369.714" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="498.857" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="628" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="757.143" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="886.286" y="2389" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="199.071" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="231.071" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="328.214" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="360.214" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="457.357" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="489.357" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="586.5" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="618.5" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="715.643" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="747.643" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="844.786" y="2375.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="876.786" y="2388" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="1015.43" y="2389" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <rect x="32" y="2399" width="1056" height="33" rx="5" fill="#121f32"/>
 <text x="40" y="2422" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">路径</text>
@@ -469,10 +487,13 @@
 <rect x="935.6" y="2537" width="108" height="27" rx="5" fill="#bd3447"/>
 <text x="989.6" y="2556.5" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">受限</text>
 <text x="40" y="2590" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
-<text x="266.4" y="2590" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
-<text x="447.2" y="2590" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="224.9" y="2576.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="256.9" y="2589" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
+<svg x="405.7" y="2576.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="437.7" y="2589" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="628" y="2590" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
-<text x="808.8" y="2590" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="767.3" y="2576.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="799.3" y="2589" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="989.6" y="2590" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <rect x="32" y="2600" width="1056" height="33" rx="5" fill="#121f32"/>
 <text x="40" y="2623" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">路径</text>
@@ -512,7 +533,8 @@
 <text x="929.333" y="2819.5" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">未见封禁</text>
 <text x="40" y="2853" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
 <text x="326.667" y="2853" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
-<text x="628" y="2853" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="586.5" y="2839.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="618.5" y="2852" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="929.333" y="2853" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <rect x="32" y="2863" width="1056" height="33" rx="5" fill="#121f32"/>
 <text x="40" y="2886" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">路径</text>
@@ -551,7 +573,8 @@
 <rect x="961.429" y="3001" width="108" height="27" rx="5" fill="#925511"/>
 <text x="1015.43" y="3020.5" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">认证</text>
 <text x="40" y="3054" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
-<text x="240.571" y="3054" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="199.071" y="3040.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="231.071" y="3053" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="369.714" y="3054" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <text x="498.857" y="3054" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <text x="628" y="3054" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
@@ -595,7 +618,8 @@
 <text x="989.6" y="3195.5" fill="#ffffff" font-size="17" font-weight="700" text-anchor="middle">可达</text>
 <text x="40" y="3229" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="start">地区</text>
 <text x="266.4" y="3229" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
-<text x="447.2" y="3229" fill="#88c9f5" font-size="18" font-weight="400" text-anchor="middle">[CA]</text>
+<svg x="405.7" y="3215.75" width="25" height="12.5" viewBox="0 0 9600 4800" role="img" aria-label="加拿大 Canada (CA)" overflow="hidden"><title>加拿大 Canada (CA)</title><path fill="#d52b1e" d="M0 0h2400l99 99h4602l99-99h2400v4800H7200l-99-99H2499l-99 99H0z"/><path fill="#fff" d="M2400 0h4800v4800H2400zm2490 4430l-45-863a95 95 0 01111-98l859 151-116-320a65 65 0 0120-73l941-762-212-99a65 65 0 01-34-79l186-572-542 115a65 65 0 01-73-38l-105-247-423 454a65 65 0 01-111-57l204-1052-327 189a65 65 0 01-91-27l-332-652-332 652a65 65 0 01-91 27l-327-189 204 1052a65 65 0 01-111 57l-423-454-105 247a65 65 0 01-73 38l-542-115 186 572a65 65 0 01-34 79l-212 99 941 762a65 65 0 0120 73l-116 320 859-151a95 95 0 01111 98l-45 863z"/></svg>
+<text x="437.7" y="3228" fill="#88c9f5" font-size="16" font-weight="400" text-anchor="start">加拿大</text>
 <text x="628" y="3229" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <text x="808.8" y="3229" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
 <text x="989.6" y="3229" fill="#7287a2" font-size="17" font-weight="400" text-anchor="middle">—</text>
@@ -615,5 +639,5 @@
 <text x="40" y="3326" fill="#97a9c1" font-size="16" font-weight="400" text-anchor="start">可达仅表示站点响应。地区来自该站点或其边缘节点，路径为本机请求方式。</text>
 <rect x="40" y="3344" width="1040" height="1" rx="0" fill="#2b3d58"/>
 <text x="40" y="3376" fill="#ffca62" font-size="16" font-weight="700" text-anchor="start">离线演示  /  所有数值均为合成数据</text>
-<text x="1080" y="3376" fill="#97a9c1" font-size="15" font-weight="400" text-anchor="end">IP QUALITY SAFE    •    1.4.0</text>
+<text x="1080" y="3376" fill="#97a9c1" font-size="15" font-weight="400" text-anchor="end">IP QUALITY SAFE    •    1.4.1</text>
 </g></svg>
